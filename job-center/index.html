@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Job Center — Sajid Manzoor</title>
-<meta name="description" content="Sajid Manzoor's job search command center: live QA/testing jobs scored for fit, an application tracker with follow-up reminders, and tailored outreach messages.">
+<meta name="description" content="Sajid Manzoor's job search command center: live jobs of every kind (QA, SEO, development, marketing and more) with field filters, QA jobs scored for fit, an application tracker with follow-up reminders, and tailored outreach messages.">
 <meta name="theme-color" content="#0f1115">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f1115'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-family='Arial,sans-serif' font-weight='700' font-size='34' fill='%234fd1c5'%3EJC%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -150,7 +150,20 @@ input[type="date"]{color-scheme:dark;}
 .lj-filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;}
 .toggle{display:inline-flex;align-items:center;gap:7px;background:var(--panel);border:1px solid var(--border);border-radius:20px;padding:6px 12px;font-size:12.5px;color:var(--text-dim);cursor:pointer;user-select:none;}
 .toggle input{accent-color:var(--accent);margin:0;}
-.toggle:has(input:checked){border-color:var(--accent);color:var(--accent);}
+.toggle:has(input:checked),.toggle.on{border-color:var(--accent);color:var(--accent);}
+.toggle .cnt{font-family:var(--mono);font-size:10.5px;font-weight:500;color:var(--text-dimmer);}
+.toggle.off{opacity:.45;cursor:not-allowed;}
+.toggle:has(input:checked) .cnt{color:var(--accent);}
+.toggle.age select{background:transparent;border:0;color:inherit;font:inherit;padding:0 2px;cursor:pointer;}
+.toggle.age select option{background:var(--panel);color:var(--text);}
+.lj-cats{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;}
+.lj-cats:empty{display:none;}
+.cat{display:inline-flex;align-items:center;gap:6px;background:transparent;border:1px solid var(--border);border-radius:14px;padding:3px 10px;font-size:12px;color:var(--text-dim);cursor:pointer;}
+.cat b{font-family:var(--mono);font-size:10px;font-weight:500;color:var(--text-dimmer);}
+.cat:hover{border-color:var(--text-dimmer);}
+.cat.on{border-color:var(--accent);color:var(--accent);background:var(--panel);}
+.cat.on b{color:var(--accent);}
+.lj-tag.cat-tag{color:var(--text);border-color:var(--text-dimmer);}
 .lj-status{color:var(--text-dimmer);font-size:12.5px;margin-bottom:6px;}
 .sources{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;}
 .src{font-family:var(--mono);font-size:10px;border-radius:8px;padding:1px 7px;border:1px solid var(--border);color:var(--text-dimmer);}
@@ -359,7 +372,7 @@ dialog::backdrop{background:rgba(5,7,10,.7);}
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.98 3.5C4.98 4.88 3.94 6 2.5 6S0 4.88 0 3.5 1.06 1 2.5 1s2.48 1.12 2.48 2.5zM.5 8h4V23h-4V8zm7.5 0h3.8v2.05h.05c.53-1 1.83-2.05 3.77-2.05C19.5 8 21 10.2 21 14.14V23h-4v-8.02c0-1.9-.03-4.35-2.65-4.35-2.65 0-3.05 2.07-3.05 4.21V23h-4V8z"/></svg>LinkedIn ↗</a>
         <a class="btn" href="https://pk.indeed.com/jobs?q=QA+Automation+Engineer" target="_blank" rel="noopener">Indeed PK ↗</a>
         <a class="btn" href="https://www.rozee.pk/job/jsearch/q/SQA-Engineer" target="_blank" rel="noopener">Rozee.pk ↗</a>
-        <a class="btn" href="#live">Live QA jobs →</a>
+        <a class="btn" href="#live">Live jobs →</a>
       </div>
 
       <form class="panel add-form" id="addForm" novalidate>
@@ -417,10 +430,10 @@ dialog::backdrop{background:rgba(5,7,10,.7);}
 
     <!-- LIVE JOBS -->
     <section class="view" id="view-live" hidden>
-      <h1 tabindex="-1">Live QA Jobs</h1>
-      <p class="sub">Software QA and testing roles from remote job boards and Pakistani job sites (through Jooble), refreshed every 15 minutes and scored for your profile (Playwright, API testing, about 2 years’ experience, based in Lahore).</p>
+      <h1 tabindex="-1">Live Jobs</h1>
+      <p class="sub">Jobs of every kind (QA, SEO, development, marketing, design and more) from remote job boards and Pakistani job sites (through Jooble), refreshed every 15 minutes. Pick a field below to see only its jobs. QA jobs are scored for your profile (Playwright, API testing, about 2 years’ experience, based in Lahore).</p>
       <div class="toolbar">
-        <input type="search" id="ljSearch" placeholder="Filter (e.g. playwright, fintech, junior)" aria-label="Filter jobs">
+        <input type="search" id="ljSearch" placeholder="Search (e.g. seo, react, playwright, lahore)" aria-label="Search jobs">
         <select id="ljSort" aria-label="Sort jobs">
           <option value="score">Best match</option>
           <option value="new">Newest</option>
@@ -428,15 +441,16 @@ dialog::backdrop{background:rgba(5,7,10,.7);}
         <button class="btn" type="button" id="ljRefresh">↻ Refresh</button>
       </div>
       <div class="lj-filters">
-        <label class="toggle" title="Only jobs that accept applicants living in Pakistan. Most remote boards limit QA roles to the US or Europe, so this list is shorter and changes more slowly."><input type="checkbox" id="fPk" checked> Open to Pakistan</label>
-        <label class="toggle"><input type="checkbox" id="fRecent"> Last 7 days</label>
-        <label class="toggle"><input type="checkbox" id="fSenior"> Hide senior/lead</label>
-        <label class="toggle" title="Jobs whose official post lists an email address"><input type="checkbox" id="fEmail"> Has email</label>
+        <label class="toggle" title="Only jobs that accept applicants living in Pakistan. Most remote boards limit QA roles to the US or Europe, so this list is shorter and changes more slowly."><input type="checkbox" id="fPk"> Open to Pakistan <b class="cnt" data-cnt="fPk"></b></label>
+        <label class="toggle age" title="When the job was posted"><span aria-hidden="true">Posted</span><select id="fAge" aria-label="Posted"><option value="0">Any time</option><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option></select></label>
+        <label class="toggle"><input type="checkbox" id="fSenior"> Hide senior/lead <b class="cnt" data-cnt="fSenior"></b></label>
+        <label class="toggle" title="Jobs whose official post lists an email address"><input type="checkbox" id="fEmail"> Has email <b class="cnt" data-cnt="fEmail"></b></label>
       </div>
+      <div class="lj-cats" id="ljCats" role="group" aria-label="Job field"></div>
       <div class="lj-status" id="ljStatus" role="status">Loading live listings…</div>
       <div class="sources" id="ljSources"></div>
       <div class="lj-list" id="ljList"></div>
-      <div class="more"><button class="btn small" type="button" id="ljShowHidden" hidden></button></div>
+      <div class="more"><button class="btn" type="button" id="ljMore" hidden></button> <button class="btn small" type="button" id="ljShowHidden" hidden></button></div>
     </section>
 
     <!-- MESSAGES -->
@@ -1171,16 +1185,22 @@ function openGenerator({ company = '', role = '', jd = '', type = 'email', appli
 const SEEN_KEY = 'jc_seen_job_urls';
 const HIDDEN_KEY = 'jc_hidden_jobs';
 const PREFS_KEY = 'jc_live_prefs';
-const live = { jobs: [], data: null, loaded: false, loading: false, unread: 0, showHidden: false, newIds: new Set() };
+const ALL_KINDS_KEY = 'jc_seen_all_kinds';
+const PAGE = 50;
+const live = { jobs: [], data: null, loaded: false, loading: false, unread: 0, showHidden: false, newIds: new Set(), cat: '', limit: PAGE };
 let hiddenJobs = new Set(store.get(HIDDEN_KEY, []));
 
-const prefs = store.get(PREFS_KEY, {});
-$('#fPk').checked = prefs.pk !== false;
-$('#fRecent').checked = !!prefs.recent;
+// Saved filters. Version 2: every job shows until a filter is chosen (older saves had
+// "Open to Pakistan" switched on by default, which hid three quarters of the list).
+const stored = store.get(PREFS_KEY, {});
+const prefs = stored.v === 2 ? stored : { v: 2, sort: stored.sort };
+$('#fPk').checked = !!prefs.pk;
+$('#fAge').value = String([0, 7, 14, 30].includes(prefs.age) ? prefs.age : 0);
 $('#fSenior').checked = !!prefs.senior;
 $('#fEmail').checked = !!prefs.email;
+live.cat = prefs.cat || '';
 if (prefs.sort === 'new') $('#ljSort').value = 'new';
-function savePrefs() { store.set(PREFS_KEY, { pk: $('#fPk').checked, recent: $('#fRecent').checked, senior: $('#fSenior').checked, email: $('#fEmail').checked, sort: $('#ljSort').value }); }
+function savePrefs() { store.set(PREFS_KEY, { v: 2, pk: $('#fPk').checked, age: +$('#fAge').value || 0, senior: $('#fSenior').checked, email: $('#fEmail').checked, cat: live.cat || '', sort: $('#ljSort').value }); }
 
 const SENIOR = /\b(?:senior|sr\.?|lead|principal|staff|head|director|manager|architect|vp)\b/i;
 function money(s, text) {
@@ -1192,20 +1212,67 @@ function money(s, text) {
 }
 const tracked = (job) => applications.some((a) => (a.link && a.link === job.url) || sameJob(a, { company: job.company || '', role: job.title || '', link: '' }));
 
-// The checkbox filters, by id; `skip` leaves one out (to tell which filter empties the list).
-const FILTERS = {
-  fPk: ['Open to Pakistan', (j) => j.openToPK],
-  fRecent: ['Last 7 days', (j) => j.posted >= Date.now() - 7 * DAY],
-  fSenior: ['Hide senior/lead', (j) => !SENIOR.test(j.title)],
-  fEmail: ['Has email', (j) => j.contacts?.length],
-};
-function filteredJobs(skip) {
-  const q = $('#ljSearch').value.trim().toLowerCase();
+// The field a job belongs to (set by /api/jobs from its title; older replies were all QA).
+const QA_CAT = 'QA & Testing';
+const jobCat = (j) => j.category || QA_CAT;
+// The dashboard, "strong match" and alerts are about Sajid's QA job search, so they use QA jobs only.
+const qaJobs = (list = live.jobs) => list.filter((j) => jobCat(j) === QA_CAT);
+
+// All filters as one state, so the page can count what each choice would show before it is made.
+const AGE = { 0: 'Any time', 7: 'Last 7 days', 14: 'Last 14 days', 30: 'Last 30 days' };
+const TOGGLES = { fPk: 'Open to Pakistan', fSenior: 'Hide senior/lead', fEmail: 'Has email' };
+function curState() {
+  return { fPk: $('#fPk').checked, fSenior: $('#fSenior').checked, fEmail: $('#fEmail').checked, age: +$('#fAge').value || 0, cat: live.cat || '', q: $('#ljSearch').value.trim().toLowerCase() };
+}
+function jobsFor(st) {
   let list = live.jobs.filter((j) => (live.showHidden ? hiddenJobs.has(j.id) : !hiddenJobs.has(j.id)));
-  for (const [id, [, keep]] of Object.entries(FILTERS)) if (id !== skip && $('#' + id).checked) list = list.filter(keep);
-  if (q && skip !== 'q') list = list.filter((j) => `${j.title} ${j.company} ${j.location} ${(j.skills || []).join(' ')} ${(j.tags || []).join(' ')} ${j.summary}`.toLowerCase().includes(q));
+  if (st.fPk) list = list.filter((j) => j.openToPK);
+  if (st.age) list = list.filter((j) => j.posted >= Date.now() - st.age * DAY);
+  if (st.fSenior) list = list.filter((j) => !SENIOR.test(j.title));
+  if (st.fEmail) list = list.filter((j) => j.contacts?.length);
+  if (st.cat) list = list.filter((j) => jobCat(j) === st.cat);
+  if (st.q) list = list.filter((j) => `${j.title} ${j.company} ${j.location} ${jobCat(j)} ${(j.skills || []).join(' ')} ${(j.tags || []).join(' ')} ${j.summary}`.toLowerCase().includes(st.q));
+  return list;
+}
+// `skip` leaves one filter out (to tell which filter empties the list).
+function filteredJobs(skip) {
+  const st = curState();
+  if (skip in TOGGLES) st[skip] = false;
+  if (skip === 'age') st.age = 0;
+  if (skip === 'cat') st.cat = '';
+  if (skip === 'q') st.q = '';
+  const list = jobsFor(st);
   return $('#ljSort').value === 'new' ? [...list].sort((a, b) => b.posted - a.posted) : list;
 }
+// Each filter shows how many jobs it would leave, and the field chips list only fields that
+// have jobs under the other filters, so choosing a filter never lands on an empty page by surprise.
+function renderFilterCounts() {
+  const st = curState();
+  // A choice that would leave no jobs is greyed out (one already chosen stays usable, to switch it off).
+  for (const id of Object.keys(TOGGLES)) {
+    const n = jobsFor({ ...st, [id]: true }).length, input = $('#' + id);
+    const el = document.querySelector(`[data-cnt="${id}"]`); if (el) el.textContent = n;
+    input.disabled = !input.checked && n === 0;
+    input.closest('.toggle').classList.toggle('off', input.disabled);
+  }
+  for (const o of $('#fAge').options) { const n = jobsFor({ ...st, age: +o.value }).length; o.textContent = `${AGE[o.value]} (${n})`; o.disabled = n === 0 && +o.value !== st.age; }
+  $('#fAge').closest('.toggle').classList.toggle('on', st.age > 0);
+  const base = jobsFor({ ...st, cat: '' });
+  const counts = {};
+  for (const j of base) counts[jobCat(j)] = (counts[jobCat(j)] || 0) + 1;
+  if (st.cat && !counts[st.cat]) counts[st.cat] = 0;
+  // Biggest fields first; "Other" last.
+  const cats = Object.entries(counts).sort((a, b) => (a[0] === 'Other') - (b[0] === 'Other') || b[1] - a[1]);
+  $('#ljCats').innerHTML = cats.length ? `<button type="button" class="cat${st.cat ? '' : ' on'}" data-cat="">All jobs<b>${base.length}</b></button>` +
+    cats.map(([name, n]) => `<button type="button" class="cat${st.cat === name ? ' on' : ''}" data-cat="${esc(name)}">${esc(name)}<b>${n}</b></button>`).join('') : '';
+}
+$('#ljCats').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-cat]');
+  if (!b) return;
+  live.cat = live.cat === b.dataset.cat ? '' : b.dataset.cat;
+  live.limit = PAGE;
+  savePrefs(); renderLive();
+});
 
 // Some boards list every eligible country (700+ characters): show the first few, Pakistan first when included.
 function shortLoc(loc) {
@@ -1218,14 +1285,15 @@ function shortLoc(loc) {
 
 // When the filters leave nothing, say which one is the cause and offer to switch it off.
 function emptyHelp() {
-  const active = Object.keys(FILTERS).filter((id) => $('#' + id).checked);
-  const q = $('#ljSearch').value.trim();
-  const opts = [...active.map((id) => [id, FILTERS[id][0], filteredJobs(id).length]), ...(q ? [['q', `search “${q}”`, filteredJobs('q').length]] : [])].filter(([, , n]) => n > 0);
+  const st = curState();
+  const active = [...Object.keys(TOGGLES).filter((id) => st[id]).map((id) => [id, TOGGLES[id]]),
+    ...(st.age ? [['age', AGE[st.age]]] : []), ...(st.cat ? [['cat', `type “${st.cat}”`]] : []), ...(st.q ? [['q', `search “${$('#ljSearch').value.trim()}”`]] : [])];
+  const opts = active.map(([id, label]) => [id, label, filteredJobs(id).length]).filter(([, , n]) => n > 0);
   let note = '';
-  if ($('#fRecent').checked && $('#fPk').checked) {
+  if (st.age && st.fPk) {
     const pkAll = live.jobs.filter((j) => j.openToPK && j.posted && !hiddenJobs.has(j.id));
     const newest = Math.max(0, ...pkAll.map((j) => j.posted));
-    if (newest) note = `<p class="empty-note">No job open to Pakistan was posted in the last 7 days on these boards — the newest one is ${esc(ago(newest))}. Remote boards rarely open QA roles to Pakistan, so these come in slowly.</p>`;
+    if (newest) note = `<p class="empty-note">No job open to Pakistan was posted in the ${esc(AGE[st.age].toLowerCase())} on these boards — the newest one is ${esc(ago(newest))}. Remote boards rarely open QA roles to Pakistan, so these come in slowly.</p>`;
   }
   const btns = opts.map(([id, label, n]) => `<button class="btn small" type="button" data-unfilter="${esc(id)}">Turn off ${esc(label)} (${n} job${n === 1 ? '' : 's'})</button>`).join(' ');
   return `<div class="empty panel"><p>No jobs match these filters.</p>${note}${btns ? `<div class="empty-actions">${btns}</div>` : '<p>Try Refresh later.</p>'}</div>`;
@@ -1235,35 +1303,41 @@ function renderLive() {
   if (!live.loaded) return;
   const d = live.data;
   const list = filteredJobs();
+  renderFilterCounts();
   const ok = d.sources.filter((s) => s.ok), active = d.sources.filter((s) => !s.setup);
-  $('#ljStatus').textContent = `${list.length} of ${live.jobs.length} QA jobs shown · ${d.totalScanned} listings scanned from ${ok.length} of ${active.length} sources · updated ${ago(d.updated)}`;
-  // Per board: listings scanned → QA jobs kept → of those, open to Pakistan. A board that needs an
+  $('#ljStatus').textContent = `${list.length} of ${live.jobs.length} jobs shown · ${d.totalScanned} listings scanned from ${ok.length} of ${active.length} sources · updated ${ago(d.updated)}`;
+  // Per board: listings scanned → jobs kept → of those, open to Pakistan. A board that needs an
   // API key before it can be used says so instead of looking broken.
   $('#ljSources').innerHTML = d.sources.map((s) => {
     if (s.setup) return `<span class="src setup" title="${esc(`${s.name} is not set up yet (${s.error}). Get a free key for Pakistan at pk.jooble.org/api/about and put it in Vercel → Settings → Environment Variables as JOOBLE_API_KEY.`)}">⚙ ${esc(s.name)} · needs PK key</span>`;
     const qa = live.jobs.filter((j) => j.source === s.name), pk = qa.filter((j) => j.openToPK).length;
-    return `<span class="src ${s.ok ? 'ok' : 'down'}" title="${esc(s.ok ? `${s.count} listings scanned · ${qa.length} QA jobs · ${pk} open to Pakistan` : `Unavailable: ${s.error}`)}">${s.ok ? '✓' : '✕'} ${esc(s.name)}${s.ok ? ` ${qa.length} QA${$('#fPk').checked ? ` · ${pk} PK` : ''}` : ''}</span>`;
+    return `<span class="src ${s.ok ? 'ok' : 'down'}" title="${esc(s.ok ? `${s.count} listings scanned · ${qa.length} jobs kept · ${pk} open to Pakistan` : `Unavailable: ${s.error}`)}">${s.ok ? '✓' : '✕'} ${esc(s.name)}${s.ok ? ` ${qa.length}${$('#fPk').checked ? ` · ${pk} PK` : ''}` : ''}</span>`;
   }).join('');
   const hiddenCount = live.jobs.filter((j) => hiddenJobs.has(j.id)).length;
   const sh = $('#ljShowHidden');
   sh.hidden = !hiddenCount && !live.showHidden;
   sh.textContent = live.showHidden ? '← Back to all jobs' : `Show hidden jobs (${hiddenCount})`;
 
+  // Several hundred jobs: draw them a page at a time.
+  const more = $('#ljMore'), left = list.length - live.limit;
+  more.hidden = left <= 0;
+  more.textContent = `Show more jobs (${left} more)`;
   if (!list.length) {
-    $('#ljList').innerHTML = live.jobs.length ? (live.showHidden ? '<div class="empty panel">No hidden jobs.</div>' : emptyHelp()) : '<div class="empty panel">No QA jobs found right now. Try Refresh later.</div>';
+    $('#ljList').innerHTML = live.jobs.length ? (live.showHidden ? '<div class="empty panel">No hidden jobs.</div>' : emptyHelp()) : '<div class="empty panel">No jobs found right now. Try Refresh later.</div>';
     return;
   }
-  $('#ljList').innerHTML = list.map((j) => {
+  $('#ljList').innerHTML = list.slice(0, live.limit).map((j) => {
     const cls = j.score >= 75 ? 'hi' : j.score >= 60 ? 'mid' : 'lo';
     const inTracker = tracked(j);
     const pay = money(j.salary, j.salaryText);
     return `<article class="lj-card${live.newIds.has(j.id) ? ' is-new' : ''}" data-id="${esc(j.id)}">
-      <div class="score ${cls}" title="Match score for your profile">${j.score}</div>
+      <div class="score ${cls}" title="${jobCat(j) === QA_CAT ? 'Match score for your QA profile' : 'Fit score: open to Pakistan, remote, level and how recent'}">${j.score}</div>
       <div>
         <div class="lj-title">${esc(j.title)} ${live.newIds.has(j.id) ? '<span class="badge new">new</span>' : ''}</div>
         <div class="lj-company">${esc(j.company)} · <span title="${esc(j.location || 'Remote')}">${esc(shortLoc(j.location))}</span></div>
       </div>
       <div class="lj-meta">
+        <span class="lj-tag cat-tag">${esc(jobCat(j))}</span>
         ${j.openToPK ? '<span class="lj-tag pk">Open to Pakistan</span>' : ''}
         ${j.remote ? '<span class="lj-tag">Remote</span>' : ''}
         ${pay ? `<span class="lj-tag money">${esc(pay)}</span>` : ''}
@@ -1287,8 +1361,11 @@ $('#ljList').addEventListener('click', (e) => {
   const off = e.target.closest('button[data-unfilter]');
   if (off) {
     const id = off.dataset.unfilter;
-    if (id === 'q') $('#ljSearch').value = ''; else $('#' + id).checked = false;
-    savePrefs(); renderLive(); return;
+    if (id === 'q') $('#ljSearch').value = '';
+    else if (id === 'age') $('#fAge').value = '0';
+    else if (id === 'cat') live.cat = '';
+    else $('#' + id).checked = false;
+    live.limit = PAGE; savePrefs(); renderLive(); return;
   }
   const btn = e.target.closest('button[data-act]');
   const card = btn?.closest('.lj-card');
@@ -1309,9 +1386,10 @@ $('#ljList').addEventListener('click', (e) => {
     if (!was) toast('Job hidden.', 'Undo', () => { hiddenJobs.delete(job.id); store.set(HIDDEN_KEY, [...hiddenJobs]); renderLive(); });
   }
 });
-$('#ljShowHidden').addEventListener('click', () => { live.showHidden = !live.showHidden; renderLive(); });
-$('#ljSearch').addEventListener('input', renderLive);
-['#fPk', '#fRecent', '#fSenior', '#fEmail', '#ljSort'].forEach((s) => $(s).addEventListener('change', () => { savePrefs(); renderLive(); }));
+$('#ljShowHidden').addEventListener('click', () => { live.showHidden = !live.showHidden; live.limit = PAGE; renderLive(); });
+$('#ljMore').addEventListener('click', () => { live.limit += PAGE; renderLive(); });
+$('#ljSearch').addEventListener('input', () => { live.limit = PAGE; renderLive(); });
+['#fPk', '#fAge', '#fSenior', '#fEmail', '#ljSort'].forEach((s) => $(s).addEventListener('change', () => { live.limit = PAGE; savePrefs(); renderLive(); }));
 $('#ljRefresh').addEventListener('click', () => loadLive(true));
 
 async function fetchJobs(fresh) {
@@ -1330,8 +1408,12 @@ async function loadLive(fresh) {
   try {
     const data = await fetchJobs(fresh);
     const seen = new Set(store.get(SEEN_KEY, []));
+    // First visit since jobs of every kind were added: count them all as seen, so hundreds of
+    // non-QA jobs are not all flagged "new" at once.
+    const firstAllKinds = !store.get(ALL_KINDS_KEY, false);
+    if (firstAllKinds) { data.jobs.forEach((j) => seen.add(j.url)); store.set(SEEN_KEY, [...seen].slice(-3000)); store.set(ALL_KINDS_KEY, true); }
     // First visit: nothing is "new" yet; afterwards, jobs never seen in this browser are.
-    live.newIds = new Set(seen.size ? data.jobs.filter((j) => !seen.has(j.url)).map((j) => j.id) : []);
+    live.newIds = new Set(seen.size && !firstAllKinds ? data.jobs.filter((j) => !seen.has(j.url)).map((j) => j.id) : []);
     live.jobs = data.jobs; live.data = data; live.loaded = true;
     renderLive();
     renderHome();
@@ -1347,7 +1429,8 @@ function markLiveSeen() {
   if (!live.loaded) return;
   const seen = new Set(store.get(SEEN_KEY, []));
   live.jobs.forEach((j) => seen.add(j.url));
-  store.set(SEEN_KEY, [...seen].slice(-800));
+  // Every kind of job is listed now (several hundred), so remember more of them.
+  store.set(SEEN_KEY, [...seen].slice(-3000));
   setUnread(0);
 }
 function setUnread(n) {
@@ -1378,13 +1461,13 @@ async function checkForNewJobs() {
   try {
     const data = await fetchJobs(false);
     const seen = new Set(store.get(SEEN_KEY, []));
-    const good = data.jobs.filter((j) => !seen.has(j.url) && j.score >= 60 && (!$('#fPk').checked || j.openToPK) && !hiddenJobs.has(j.id));
+    const good = qaJobs(data.jobs).filter((j) => !seen.has(j.url) && j.score >= 60 && (!$('#fPk').checked || j.openToPK) && !hiddenJobs.has(j.id));
     if (live.loaded) { live.jobs = data.jobs; live.data = data; data.jobs.filter((j) => !seen.has(j.url)).forEach((j) => live.newIds.add(j.id)); renderLive(); renderHome(); }
     if (currentView() === 'live' && !document.hidden) { markLiveSeen(); return; }
     setUnread(live.loaded ? live.newIds.size : good.length);
     if (good.length) {
       good.forEach((j) => seen.add(j.url));
-      store.set(SEEN_KEY, [...seen].slice(-800));
+      store.set(SEEN_KEY, [...seen].slice(-3000));
       await notify(good.length === 1 ? `New QA job: ${good[0].title}` : `${good.length} new QA jobs match you`,
         good.length === 1 ? `${good[0].company} · ${good[0].location || 'Remote'} · match ${good[0].score}` : good.slice(0, 3).map((j) => `${j.title} (${j.score})`).join(', '));
     }
@@ -1807,7 +1890,7 @@ function renderHome() {
   for (const a of applications.filter(needsFollow)) items.push(`<li><span><span class="kind fu">Follow up</span>${esc(a.company)} — no reply for ${daysSince(a.updated || a.date)} days</span><button class="btn small" type="button" data-home="followup" data-id="${esc(a.id)}">Write follow-up</button></li>`);
   for (const a of applications.filter((x) => x.status === 'saved' && daysSince(x.date) >= 3)) items.push(`<li><span><span class="kind jb">Apply</span>${esc(a.company)} — saved ${daysSince(a.date)} days ago</span>${a.link ? `<a class="btn small" href="${esc(a.link)}" target="_blank" rel="noopener">Open job ↗</a>` : `<button class="btn small" type="button" data-home="details" data-id="${esc(a.id)}">Details</button>`}</li>`);
   if (live.loaded) {
-    const strong = live.jobs.filter((j) => live.newIds.has(j.id) && j.score >= 75 && j.openToPK && !hiddenJobs.has(j.id) && !tracked(j));
+    const strong = qaJobs().filter((j) => live.newIds.has(j.id) && j.score >= 75 && j.openToPK && !hiddenJobs.has(j.id) && !tracked(j));
     if (strong.length) items.push(`<li><span><span class="kind jb">New</span>${strong.length} strong match${strong.length > 1 ? 'es' : ''} open to Pakistan (score 75+)</span><a class="btn small" href="#live">View</a></li>`);
   }
   $('#todoList').innerHTML = items.length ? items.join('') : `<li><span>All caught up. One more application keeps your streak going.</span><a class="btn small" href="#live">Find jobs</a></li>`;
@@ -1855,7 +1938,7 @@ function renderHome() {
 
   // Market pulse from the live QA jobs.
   if (!live.loaded) { $('#pulse').innerHTML = `<p class="muted">${live.loading ? 'Loading live QA jobs…' : 'Live jobs are not loaded yet.'}</p>`; return; }
-  const jobs = live.jobs;
+  const jobs = qaJobs();
   const counts = new Map();
   for (const j of jobs) for (const s of new Set(j.skills || [])) counts.set(s, (counts.get(s) || 0) + 1);
   const top = [...counts].sort((x, y) => y[1] - x[1]).slice(0, 10);

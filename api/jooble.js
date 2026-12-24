@@ -2,11 +2,11 @@
 // The free Jooble key allows 100 requests a day. /api/jobs runs on every page load and every
 // 5-minute notification check, and a fresh server instance forgets its memory, so Jooble is
 // asked from this separate endpoint instead: the CDN answers repeat calls for 3 hours, which
-// keeps it to 2–5 requests every 3 hours (under 40 a day) however often the page is opened.
+// keeps it to 2–8 requests every 3 hours (under 70 a day) however often the page is opened.
 
 const UA = 'Mozilla/5.0 (compatible; SajidJobCenter/2.0; +https://sajidthebhatti.vercel.app/job-center/)';
 // The first (broadest) term is also the one used to find which index/location has jobs.
-const SEARCHES = ['QA', 'SQA', 'Software Tester', 'Quality Assurance'];
+const SEARCHES = ['QA', 'SQA', 'Software Tester', 'Quality Assurance', 'SEO', 'Digital Marketing', 'Developer'];
 const CACHE_OK = 's-maxage=10800, stale-while-revalidate=86400';
 // A failed or quota-exhausted reply is cached too, so errors don't burn more requests.
 const CACHE_ERR = 's-maxage=1800';

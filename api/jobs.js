@@ -1,6 +1,8 @@
-// Live QA/testing jobs from public job boards, scored for Sajid's profile.
-// Only titles that are clearly software QA/testing are kept; each job gets a 0-100 match
-// score with the reasons, a few detected skills, and whether it is open to Pakistan.
+// Live jobs of every kind (QA, SEO, development, marketing, design …) from public job boards.
+// Each job gets a category from its title, a 0-100 score with the reasons, a few detected
+// skills, and whether it is open to Pakistan. QA/testing jobs are scored for Sajid's profile;
+// other jobs get a general fit score (open to Pakistan, remote, level, how recent) below 75,
+// so the dashboard's "strong match" stays about QA roles.
 
 const UA = 'Mozilla/5.0 (compatible; SajidJobCenter/2.0; +https://sajidthebhatti.vercel.app/job-center/)';
 const TIMEOUT_MS = 7000;
@@ -53,16 +55,53 @@ export function isQaTitle(title) {
   return QA_TITLE.some((r) => r.test(t)) && !NOT_QA.test(t);
 }
 
+// ---------- categories ----------
+// From the title, first match wins, so the order matters: "SEO Copywriter" is SEO, "Data
+// Engineer" is Data & AI, "Sales Engineer" is Sales, "Product Designer" is Design. A few
+// German words cover Arbeitnow's listings.
+export const QA_CATEGORY = 'QA & Testing';
+const CATEGORIES = [
+  ['SEO', /\bseo\b|search\s+engine\s+(?:optimi[sz]|market)|\bsem\b|link\s+build/i],
+  ['AI training & rating', /\brat(?:er|ing\s+specialist)\b|annotat|data\s+label|\bai\s+(?:trainer|tutor|evaluator)|search\s+quality|evaluator\b|evaluation|elicitation|project\s+contributor|data\s+contributor|native\s+[\w\s]{0,20}speakers?|language\s+expert|conversation\s+quality|audio\s+quality|\bsme\b|expert\s*\(phd\)/i],
+  ['Data & AI', /\bdata\s+(?:scien|analy|engineer|architect|manager|lead|specialist|integration|governance|quality)|\banalytics\b|business\s+intelligence|\bbi\s+(?:developer|analyst|engineer)|machine\s+learning|\b(?:ml|ai|llm|nlp|mlops)\b|computer\s+vision|deep\s+learning|statistic|data\s*scientist/i],
+  ['DevOps, Cloud & Security', /devops|\bsre\b|site\s+reliability|\bcloud\b|infrastructure|platform\s+engineer|sysadmin|system(?:s)?\s+(?:administrator|engineer)|network\s+(?:engineer|administrator)|\bsecurity\b|cyber|\bsoc\b|kubernetes|\baws\b|azure|\bit\s+(?:support|administrator|manager|specialist)/i],
+  ['Design', /design(?:er)?\b|\bui\b|\bux\b|graphic|illustrat|animator|motion|creative\s+director|art\s+director|video\s+editor|figma|3d\s+artist|visual/i],
+  ['Development', /develop(?:er|ment\s+engineer)|programmer|software\s+(?:engineer|architect)|front[\s-]?end|back[\s-]?end|full[\s-]?stack|\bweb\s+(?:engineer|developer)|\bmobile\s+engineer|\bios\b|android|react|angular|\bvue|node|python|\bjava\b|php|wordpress|\.net|c#|c\+\+|golang|\bruby\b|rails|\brust\b|swift|kotlin|flutter|laravel|django|shopify|salesforce|blockchain|smart\s+contract|game\s+(?:engineer|programmer)|embedded|firmware|engineering\s+manager|\bcto\b|tech(?:nical)?\s+lead|entwickler|softwareentwickl|informatiker/i],
+  ['Marketing', /market|growth|\bppc\b|paid\s+(?:media|social|search)|social\s+media|community\s+manager|brand|\bpr\b|public\s+relations|communications?\s+(?:manager|specialist|lead)|demand\s+gen|email\s+specialist|influencer|affiliate|performance\s+specialist/i],
+  ['Content & Writing', /writer|copywrit|content|editor|journalist|blogger|proofread|translat|transcri|technical\s+writ|redakt/i],
+  ['Sales', /sales|account\s+(?:executive|manager|director)|business\s+development|\b(?:bdr|sdr|bdm)\b|partnership|lead\s+generation|appointment\s+setter|closer|pre-?sales|solutions?\s+consultant|vertrieb|verkauf|key\s+account/i],
+  ['Customer Support', /customer|support\s+(?:specialist|agent|associate|representative|engineer|analyst|lead|manager|technician)|technical\s+support|it\s+support|help\s?desk|service\s+(?:desk|representative|agent)|call\s+cent|chat\s+(?:agent|specialist|support)|client\s+(?:success|service)|kundenservice|kundenbetreu|kundendienst/i],
+  ['Product & Project', /product\s+(?:manager|owner|lead|director|analyst|operations)|project\s+(?:manager|coordinator|lead)|program(?:me)?\s+manager|scrum|agile\s+coach|delivery\s+(?:manager|lead)|business\s+analyst|projektmanag|produktmanag/i],
+  ['HR & Recruiting', /recruit|talent|\bhr\b|human\s+resources|people\s+(?:partner|operations|ops)|hiring|personalreferent|personalsachbearb/i],
+  ['Finance & Accounting', /account(?:ant|ing)|bookkeep|financ|payroll|\btax\b|audit|controller|\bcfo\b|billing|treasury|bank|investment|credit|\bloan|underwrit|insurance|relationship\s+officer|actuar|buchhalt|steuer|controlling/i],
+  ['Healthcare', /nurse|\brn\b|physician|medical|clinical|health|pharma|therap|dental|dentist|doctor|psycholog|counsel(?:l)?or|care\s+(?:manager|coordinator)|paramedic|pflege|arzt/i],
+  ['Admin & Operations', /assistant|admin|operations|coordinator|office|data\s+entry|clerk|receptionist|logistic|supply\s+chain|procurement|purchas|\bbuyer|order|dispatch|warehouse|quoting|secretary|executive\s+support/i],
+  ['Education', /teach|tutor|instructor|curriculum|education|trainer|lecturer|professor|lehrer/i],
+  ['Legal', /lawyer|attorney|legal|paralegal|counsel\b|compliance|contract\s+manager|jurist/i],
+  ['Engineering (non-software)', /engineer|technician|mechanic|electric|civil|ingenieur|techniker/i],
+];
+export function categorize(title) {
+  const t = String(title || '');
+  if (isQaTitle(t)) return QA_CATEGORY;
+  for (const [name, re] of CATEGORIES) if (re.test(t)) return name;
+  return 'Other';
+}
+
 export function scoreJob(job) {
-  const reasons = ['QA/testing role'];
-  let score = 50;
+  const category = job.category || categorize(job.title);
+  const isQa = category === QA_CATEGORY;
+  const reasons = [isQa ? 'QA/testing role' : `${category} role`];
+  let score = isQa ? 50 : 40;
   const text = `${job.title} ${(job.tags || []).join(' ')} ${job.text || ''}`;
   const skills = [], fits = [];
   let skillPts = 0;
   for (const [name, re, pts] of SKILLS) if (re.test(text)) { skills.push(name); skillPts += pts; if (pts) fits.push(name); }
   // Long descriptions list every tool; cap so the score still separates good fits from the rest.
-  score += Math.min(24, skillPts);
-  if (fits.length) reasons.push(fits.slice(0, 3).join(', '));
+  // The skills are Sajid's QA skills, so they only count for QA jobs.
+  if (isQa) {
+    score += Math.min(24, skillPts);
+    if (fits.length) reasons.push(fits.slice(0, 3).join(', '));
+  }
   // Sajid has about 2 years of experience: junior/mid roles fit best.
   if (/\b(?:senior|sr\.?|lead|principal|staff|head|director|manager|architect|vp)\b/i.test(job.title)) { score -= 15; reasons.push('Senior level'); }
   else if (/\b(?:junior|jr\.?|associate|mid|intermediate|entry)\b/i.test(job.title)) { score += 6; reasons.push('Junior/mid level'); }
@@ -73,7 +112,7 @@ export function scoreJob(job) {
   const ageDays = job.posted ? (Date.now() - job.posted) / 864e5 : 99;
   if (ageDays <= 3) score += 4;
   else if (ageDays > 30) score -= 8;
-  return { score: Math.max(0, Math.min(100, Math.round(score))), reasons, skills };
+  return { score: Math.max(0, Math.min(isQa ? 100 : 70, Math.round(score))), reasons, skills, category };
 }
 
 // ---------- helpers ----------
@@ -120,11 +159,16 @@ export function findEmails(html) {
 // Search returns 20 results a page, so the Pakistan searches read two pages of several terms
 // (the first page alone missed about a third of the open-to-Pakistan QA jobs); the worldwide
 // searches ask for the newest jobs first, so fresh listings are not crowded out by old ones.
+// Jobs of every kind come from the newest open-to-Pakistan listings plus one search per common
+// field, so SEO, marketing, design … are there even when the newest page is all one kind.
 async function himalayas() {
   const pkTerms = ['qa', 'qa engineer', 'test automation', 'quality assurance', 'sdet', 'tester', 'software tester', 'automation engineer', 'test engineer'];
   const pk = pkTerms.flatMap((q) => [1, 2].map((page) => ({ q, page, isPk: true })));
   const world = ['qa engineer', 'qa automation', 'sdet', 'software tester', 'test automation'].map((q) => ({ q, page: 1, isPk: false, recent: true }));
-  const pages = await Promise.allSettled([...pk, ...world].map(({ q, page, isPk, recent }) =>
+  const newest = [1, 2, 3, 4, 5].map((page) => ({ q: '', page, isPk: true, recent: true }));
+  const fields = ['seo', 'digital marketing', 'social media', 'developer', 'designer', 'data analyst', 'sales', 'customer support', 'content writer', 'product manager', 'devops', 'accountant', 'recruiter', 'virtual assistant']
+    .map((q) => ({ q, page: 1, isPk: true }));
+  const pages = await Promise.allSettled([...pk, ...world, ...newest, ...fields].map(({ q, page, isPk, recent }) =>
     getJson(`https://himalayas.app/jobs/api/search?q=${encodeURIComponent(q)}${isPk ? '&country=PK' : ''}${recent ? '&sort=recent' : ''}&page=${page}`)
       .then((j) => (j.jobs || []).map((x) => ({ x, isPk })))));
   if (pages.every((p) => p.status === 'rejected')) throw pages[0].reason;
@@ -145,7 +189,8 @@ async function himalayas() {
 }
 
 async function remotive() {
-  const j = await getJson('https://remotive.com/api/remote-jobs?category=qa');
+  // The public feed ignores category and search, and returns its newest 12 jobs of any kind.
+  const j = await getJson('https://remotive.com/api/remote-jobs');
   return (j.jobs || []).map((x) => ({
     source: 'Remotive', title: x.title, company: x.company_name,
     location: x.candidate_required_location || 'Worldwide', remote: true,
@@ -167,10 +212,11 @@ async function remoteok() {
 }
 
 // Jobicy matches tags loosely: "testing" returned no QA titles at all, while "qa" and
-// "quality assurance" return QA jobs posted in the last few days.
+// "quality assurance" return QA jobs posted in the last few days. With no tag it returns the
+// newest jobs of every kind; geo=apac those open to Asia-Pacific.
 async function jobicy() {
-  const tags = [['qa', 100], ['quality assurance', 50], ['tester', 50], ['sdet', 50], ['qa engineer', 50], ['automation', 50]];
-  const lists = await Promise.allSettled(tags.map(([t, n]) => getJson(`https://jobicy.com/api/v2/remote-jobs?count=${n}&tag=${encodeURIComponent(t)}`)));
+  const tags = [['qa', 100], ['quality assurance', 50], ['tester', 50], ['sdet', 50], ['qa engineer', 50], ['automation', 50], ['', 100], ['seo', 50], ['apac', 50, 'geo']];
+  const lists = await Promise.allSettled(tags.map(([t, n, k = 'tag']) => getJson(`https://jobicy.com/api/v2/remote-jobs?count=${n}${t ? `&${k}=${encodeURIComponent(t)}` : ''}`)));
   if (lists.every((p) => p.status === 'rejected')) throw lists[0].reason;
   return lists.filter((p) => p.status === 'fulfilled').flatMap((p) => p.value.jobs || []).map((x) => ({
     source: 'Jobicy', title: strip(x.jobTitle), company: x.companyName,
@@ -253,21 +299,27 @@ export function summarize(text, title) {
 }
 const clip = (s) => (s.length > 220 ? s.slice(0, 217).replace(/\s+\S*$/, '') + '…' : s);
 
+// Most jobs a category keeps (best score first), so the reply stays small enough for phones.
+const PER_CATEGORY = { [QA_CATEGORY]: 150 };
+const PER_CATEGORY_DEFAULT = 60;
+
 export function rank(all) {
   const seen = new Map();
   for (const j of all) {
-    if (!j.url || !/^https?:\/\//i.test(j.url) || !isQaTitle(j.title)) continue;
+    if (!j.url || !/^https?:\/\//i.test(j.url) || !String(j.title || '').trim()) continue;
     const key = `${j.title}|${j.company}`.toLowerCase().replace(/[^a-z0-9|]+/g, '');
     const prev = seen.get(key);
     // Keep one copy; prefer the one known to be open to Pakistan.
     if (prev && (prev.openToPK || !j.openToPK)) continue;
     seen.set(key, j);
   }
-  return [...seen.values()].map((j) => {
-    const { score, reasons, skills } = scoreJob(j);
+  const scored = [...seen.values()].map((j) => {
+    const { score, reasons, skills, category } = scoreJob(j);
     const { text, blurb, ...rest } = j;
-    return { ...rest, id: hashId(j.url), score, reasons, skills, summary: summarize(blurb ?? text, j.title) };
-  }).sort((a, b) => b.score - a.score || b.posted - a.posted).slice(0, 120);
+    return { ...rest, id: hashId(j.url), category, score, reasons, skills, summary: summarize(blurb ?? text, j.title) };
+  }).sort((a, b) => b.score - a.score || b.posted - a.posted);
+  const kept = {};
+  return scored.filter((j) => (kept[j.category] = (kept[j.category] || 0) + 1) <= (PER_CATEGORY[j.category] ?? PER_CATEGORY_DEFAULT));
 }
 
 export default async function handler(req, res) {
