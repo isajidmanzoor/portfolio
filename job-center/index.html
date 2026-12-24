@@ -298,6 +298,16 @@ details[open] > .profile-sum::after{content:'Close ▴';}
 .lj-mine{font-size:12.5px;color:var(--text-dim);margin:-14px 0 14px;}
 .lj-mine:empty{display:none;}
 .lj-why .mine{color:var(--accent);}
+#cvPanel{margin-bottom:18px;}
+.cv-fill{margin-top:12px;padding:10px 12px;border:1px solid var(--accent-dim);border-radius:8px;font-size:12.5px;display:flex;flex-direction:column;gap:8px;}
+.cv-fill .dlg-row{gap:6px;}
+.pf-view{display:grid;grid-template-columns:150px 1fr;gap:8px 14px;font-size:13px;margin-top:4px;}
+.pf-view dt{color:var(--text-dimmer);font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding-top:2px;}
+.pf-view dd{margin:0;min-width:0;overflow-wrap:anywhere;}
+.pf-view dd.none{color:var(--text-dimmer);}
+.pf-view .chips{margin-top:0;}
+.pf-view-acts{margin-top:14px;}
+@media (max-width:560px){ .pf-view{grid-template-columns:1fr;gap:2px;} .pf-view dd{margin-bottom:8px;} }
 .g-steps{margin-top:8px;font-size:12.5px;color:var(--text-dim);}
 .g-steps summary{cursor:pointer;color:var(--accent);}
 .g-steps ol{margin:6px 0 4px 18px;display:flex;flex-direction:column;gap:3px;}
@@ -590,8 +600,23 @@ details[open] > .profile-sum::after{content:'Close ▴';}
       <h1 tabindex="-1">Your profile</h1>
       <p class="sub">Set it up once: every message, cover letter and Quick apply email is written from it. Saved in this browser only — Tracker → Export JSON takes it to another device.</p>
       <div class="panel setup" id="profileSetup"></div>
+      <div class="panel" id="cvPanel">
+        <h2>1. Your CV</h2>
+        <p class="muted" style="font-size:12.5px;margin-bottom:10px;">Upload it once (PDF or Word): your name, email, phone, links, field, skills and a short intro are filled in from it, and it goes with every application email.</p>
+        <div class="dlg-row" style="justify-content:space-between;">
+          <span id="cvStatus">No CV uploaded yet — add it once and attach it to any email.</span>
+          <span class="dlg-row">
+            <button class="btn small primary" type="button" id="cvUpload">Upload CV</button>
+            <button class="btn small" type="button" id="cvDownload" hidden>Download</button>
+            <button class="btn small" type="button" id="cvRemove" hidden>Remove</button>
+          </span>
+        </div>
+        <input type="file" id="cvFile" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+        <div class="cv-fill" id="cvFill" hidden></div>
+      </div>
       <div class="panel" id="profilePanel">
-        <h2>1. Your details <span class="muted" id="profileSum" style="font-size:12px;font-weight:400;text-transform:none;letter-spacing:0;font-family:var(--sans);"></span></h2>
+        <h2>2. Your details <span class="muted" id="profileSum" style="font-size:12px;font-weight:400;text-transform:none;letter-spacing:0;font-family:var(--sans);"></span></h2>
+        <div id="profileView"></div>
         <form id="profileForm" class="profile-form" novalidate>
           <div class="form-row two">
             <label><span class="field-label">Full name *</span><input id="pf-name" autocomplete="name" required></label>
@@ -611,21 +636,13 @@ details[open] > .profile-sum::after{content:'Close ▴';}
           <label><span class="field-label">More for cover letters (optional)</span><textarea id="pf-more" rows="2"></textarea></label>
           <div class="dlg-row">
             <button class="btn primary small" type="submit">Save details</button>
+            <button class="btn small" type="button" id="pf-cancel">Cancel</button>
             <span class="error" id="pf-msg" role="status"></span>
           </div>
         </form>
       </div>
       <div class="panel" id="mailSetup">
-        <h2>2. Your CV and email sending</h2>
-        <div class="dlg-row" style="justify-content:space-between;">
-          <span id="cvStatus">No CV uploaded yet — add it once and attach it to any email.</span>
-          <span class="dlg-row">
-            <button class="btn small primary" type="button" id="cvUpload">Upload CV</button>
-            <button class="btn small" type="button" id="cvDownload" hidden>Download</button>
-            <button class="btn small" type="button" id="cvRemove" hidden>Remove</button>
-          </span>
-        </div>
-        <input type="file" id="cvFile" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+        <h2>3. Email sending</h2>
         <div class="dlg-row" style="margin-top:12px;justify-content:space-between;">
           <span id="sendStatus" class="muted">Checking email sending…</span>
           <span class="dlg-row">
@@ -1305,12 +1322,37 @@ Happy to share more or jump on a quick call.
 ${sign()}`;
 }
 
+let pfEditing = false;
+const PF_LABELS = { name: 'Name', email: 'Email', phone: 'Phone', portfolio: 'Portfolio', linkedin: 'LinkedIn', headline: 'Who you are', field: 'Field', skills: 'Skills', intro: 'About you', highlight: 'Best result', more: 'For cover letters' };
+function renderProfileView() {
+  const editing = pfEditing || !profileReady();
+  $('#profileForm').hidden = !editing;
+  $('#pf-cancel').hidden = !profileReady();
+  $('#profileView').hidden = editing;
+  if (editing) return;
+  const dd = (k) => {
+    const v = prof[k];
+    if (!v) return '<dd class="none">—</dd>';
+    if (k === 'skills') return `<dd><div class="chips">${mySkills().map((x) => `<span class="chip have">${esc(x)}</span>`).join('')}</div></dd>`;
+    if (k === 'portfolio' || k === 'linkedin') return `<dd><a href="${esc(safeUrl(v))}" target="_blank" rel="noopener" style="color:var(--accent);">${esc(bareUrl(v))}</a></dd>`;
+    return `<dd>${esc(v)}</dd>`;
+  };
+  $('#profileView').innerHTML = `<dl class="pf-view">${PROFILE_FIELDS.map((k) => `<dt>${PF_LABELS[k]}</dt>${dd(k)}`).join('')}</dl>
+    <div class="dlg-row pf-view-acts"><button class="btn small primary" type="button" id="pf-edit">Edit details</button><span class="muted" style="font-size:12px;">Upload a new CV above to fill them in again.</span></div>`;
+}
+$('#profileView').addEventListener('click', (e) => {
+  if (!e.target.closest('#pf-edit')) return;
+  pfEditing = true; renderProfileView();
+  $('#pf-name').focus();
+});
+$('#pf-cancel').addEventListener('click', () => { pfEditing = false; $('#pf-msg').textContent = ''; renderProfileUi(); });
 function renderProfileUi() {
   const sel = $('#pf-field');
   if (sel.options.length < 2) sel.insertAdjacentHTML('beforeend', FIELD_LIST.map((f) => `<option value="${esc(f)}">${esc(f)}</option>`).join(''));
   PROFILE_FIELDS.forEach((k) => { const el = $(`#pf-${k}`); if (el) el.value = prof[k] || ''; });
   $('#profileSum').textContent = profileReady() ? `· ${[prof.name, prof.email, prof.phone].filter(Boolean).join(' · ')}` : '';
   renderSuggest();
+  renderProfileView();
 }
 // Skills to add with one click, for the field chosen in the form.
 function renderSuggest() {
@@ -1343,6 +1385,7 @@ $('#profileForm').addEventListener('submit', (e) => {
   prof = next;
   store.set(PROFILE_KEY, prof);
   skillMatchCache.clear();
+  pfEditing = false;
   // Live Jobs opens on your field.
   if (fieldChanged) { live.cat = prof.field; live.limit = PAGE; savePrefs(); }
   renderProfileUi(); personalize();
@@ -1352,6 +1395,7 @@ $('#profileForm').addEventListener('submit', (e) => {
 });
 $('#pf-reset').addEventListener('click', () => {
   if (!confirm('Fill the form with Sajid’s details? (Press Save details afterwards.)')) return;
+  pfEditing = true; renderProfileView();
   Object.entries({ ...PROFILE_EMPTY, ...PROFILE_SAJID }).forEach(([k, v]) => { const el = $(`#pf-${k}`); if (el) el.value = v; });
   renderSuggest();
   $('#profilePanel').scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -1362,9 +1406,9 @@ renderProfileUi();
 const SETUP_HIDE_KEY = 'jc_setup_hidden';
 function setupSteps() {
   const steps = [
+    { id: 'cv', done: !!cv, title: 'Upload your CV', sub: cv ? cv.name : 'PDF or Word — fills in your details, field and skills for you', btn: 'Upload CV' },
     { id: 'details', done: profileReady(), title: 'Your name and email', sub: profileReady() ? `${prof.name} · ${prof.email}` : 'Every email and cover letter is signed with them', btn: 'Add details' },
     { id: 'skills', done: !!prof.field && mySkills().length >= 2, title: 'Your field and skills', sub: prof.field && mySkills().length >= 2 ? `${prof.field} · ${listJoin(mySkills().slice(0, 4))}${mySkills().length > 4 ? ` +${mySkills().length - 4}` : ''}` : 'Live Jobs opens on your field, and messages mention only skills you have', btn: 'Choose' },
-    { id: 'cv', done: !!cv, title: 'Your CV', sub: cv ? cv.name : 'PDF or Word, attached to every application email', btn: 'Upload CV' },
   ];
   if (mailCfg.checked && (gmail.clientId || mailCfg.configured)) {
     const on = gmail.clientId ? !!gmail.email : sendMode() === 'server';
@@ -1397,7 +1441,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-setup]');
   if (!b) return;
   const id = b.dataset.setup;
-  const focus = (sel) => { go('profile'); setTimeout(() => { $('#profilePanel').scrollIntoView({ block: 'start', behavior: 'smooth' }); $(sel)?.focus({ preventScroll: true }); }, 80); };
+  const focus = (sel) => { go('profile'); pfEditing = true; renderProfileView(); setTimeout(() => { $('#profilePanel').scrollIntoView({ block: 'start', behavior: 'smooth' }); $(sel)?.focus({ preventScroll: true }); }, 80); };
   if (id === 'hide') { store.set(SETUP_HIDE_KEY, true); renderSetup(); }
   else if (id === 'details') focus(profileReady() ? '#pf-phone' : (prof.name ? '#pf-email' : '#pf-name'));
   else if (id === 'skills') focus(prof.field ? '#pf-skills' : '#pf-field');
@@ -1964,6 +2008,244 @@ async function saveCv(file) {
 const pickCv = () => $('#cvFile').click();
 $('#cvUpload').addEventListener('click', pickCv);
 $('#mUploadCv').addEventListener('click', pickCv);
+/* ---- Fill your profile from your CV ----
+   The CV is read here in the browser (PDF through Mozilla's pdf.js, Word .docx by unzipping it);
+   its text never leaves this device. What can be found is filled in, and you check or edit it. */
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+let pdfjsWait = null;
+function loadPdfJs() {
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  return pdfjsWait ||= new Promise((resolve, reject) => {
+    const s = Object.assign(document.createElement('script'), { src: `${PDFJS}pdf.min.js`, async: true });
+    s.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = `${PDFJS}pdf.worker.min.js`; resolve(window.pdfjsLib); };
+    s.onerror = () => { pdfjsWait = null; reject(new Error('The PDF reader did not load — check your connection.')); };
+    document.head.appendChild(s);
+  });
+}
+// Lines of text (with font size, for spotting the name) and the links the CV contains.
+async function pdfLines(buf) {
+  const lib = await loadPdfJs();
+  const doc = await lib.getDocument({ data: new Uint8Array(buf) }).promise;
+  const lines = [], links = [];
+  for (let n = 1; n <= Math.min(3, doc.numPages); n++) {
+    const page = await doc.getPage(n);
+    const tc = await page.getTextContent();
+    (await page.getAnnotations().catch(() => [])).forEach((a) => { if (a.url) links.push(a.url); });
+    const items = tc.items.filter((i) => i.str && i.str.trim()).map((i) => ({ s: i.str, x: i.transform[4], y: i.transform[5], h: Math.abs(i.transform[3]) || i.height || 0, w: i.width || 0 }))
+      .sort((a, b) => b.y - a.y || a.x - b.x);
+    let cur = null;
+    for (const it of items) {
+      // Same line: about the same height on the page and no wide gap (a wide gap = another column).
+      if (cur && Math.abs(it.y - cur.y) < Math.max(2, it.h * 0.4) && it.x - cur.end < 40) {
+        cur.t += (it.x - cur.end > 1.5 && !/\s$/.test(cur.t) ? ' ' : '') + it.s; cur.end = it.x + it.w; cur.size = Math.max(cur.size, it.h);
+      } else { cur = { t: it.s, y: it.y, end: it.x + it.w, size: it.h, page: n }; lines.push(cur); }
+    }
+  }
+  return { lines: lines.map((l) => ({ t: l.t.replace(/\s+/g, ' ').trim(), size: l.page === 1 ? l.size : 0 })).filter((l) => l.t), links };
+}
+// A .docx is a zip: read word/document.xml (the text) and its links file.
+async function docxLines(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf), dec = new TextDecoder();
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65600); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('not a zip');
+  const files = {};
+  for (let k = 0, p = dv.getUint32(eocd + 16, true); k < dv.getUint16(eocd + 10, true); k++) {
+    const nameLen = dv.getUint16(p + 28, true), name = dec.decode(u8.subarray(p + 46, p + 46 + nameLen));
+    files[name] = { method: dv.getUint16(p + 10, true), size: dv.getUint32(p + 20, true), at: dv.getUint32(p + 42, true) };
+    p += 46 + nameLen + dv.getUint16(p + 30, true) + dv.getUint16(p + 32, true);
+  }
+  const read = async (name) => {
+    const f = files[name];
+    if (!f) return '';
+    const start = f.at + 30 + dv.getUint16(f.at + 26, true) + dv.getUint16(f.at + 28, true);
+    const data = u8.subarray(start, start + f.size);
+    if (f.method === 0) return dec.decode(data);
+    const out = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+    return dec.decode(out);
+  };
+  const xml = await read('word/document.xml');
+  if (!xml) throw new Error('no document.xml');
+  const ent = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+  const text = ent(xml.replace(/<w:tab\/>/g, '\t').replace(/<w:br\/>|<\/w:p>/g, '\n').replace(/<[^>]+>/g, ''));
+  const rels = await read('word/_rels/document.xml.rels');
+  const links = [...rels.matchAll(/Target="(https?:[^"]+|mailto:[^"]+)"/g)].map((m) => ent(m[1]));
+  return { lines: text.split('\n').map((t) => ({ t: t.replace(/\s+/g, ' ').trim(), size: 0 })).filter((l) => l.t), links };
+}
+async function cvLines(file) {
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  const buf = await file.arrayBuffer();
+  if (ext === 'pdf') return pdfLines(buf);
+  if (ext === 'docx') return docxLines(buf);
+  throw new Error('old-doc');
+}
+
+const CV_HEADING = /^(?:professional\s+|career\s+|personal\s+|technical\s+|core\s+|key\s+|work\s+|relevant\s+)?(summary|profile|about(?:\s+me)?|objective|skills(?:\s*(?:&|and)\s*tools)?|tools(?:\s*(?:&|and)\s*technologies)?|competencies|expertise|experience|employment(?:\s+history)?|work\s+history|education|projects|certifications?|achievements|awards|languages|interests|hobbies|references|contact)\s*:?$/i;
+const ROLE_WORD = /\b(?:engineer|developer|designer|specialist|manager|analyst|consultant|marketer|writer|assistant|tester|qa|sqa|executive|officer|accountant|architect|lead|intern|associate|expert|strategist|coordinator|administrator|editor|scientist|teacher|lecturer|tutor|trainer|representative|agent|programmer|freelancer|virtual|seo|copywriter|recruiter|bookkeeper)\b/i;
+const CITIES = ['Lahore', 'Karachi', 'Islamabad', 'Rawalpindi', 'Faisalabad', 'Multan', 'Peshawar', 'Quetta', 'Sialkot', 'Gujranwala', 'Hyderabad', 'Bahawalpur', 'Sargodha', 'Abbottabad', 'Sukkur', 'Gujrat', 'Sahiwal', 'Okara', 'Mardan', 'Dubai', 'Abu Dhabi', 'Riyadh', 'Jeddah', 'Doha', 'London'];
+// The job title in a CV header tells the field best; skills count too.
+const FIELD_TITLE = [
+  [/\b(?:sqa|qa|quality\s+assurance|test(?:er|ing)|automation\s+engineer)\b/i, 'QA & Testing'], [/\bseo\b/i, 'SEO'],
+  [/\b(?:devops|cloud\s+engineer|sre|site\s+reliability|security\s+engineer|system\s+administrator)\b/i, 'DevOps, Cloud & Security'],
+  [/\b(?:data\s+(?:analyst|scientist|engineer)|machine\s+learning|ml\s+engineer|bi\s+analyst|ai\s+engineer)\b/i, 'Data & AI'],
+  [/\b(?:developer|software\s+engineer|programmer|front[\s-]?end|back[\s-]?end|full[\s-]?stack|web\s+engineer|mobile\s+engineer)\b/i, 'Development'],
+  [/\b(?:designer|ui\/ux|ux|graphic|illustrator|motion)\b/i, 'Design'], [/\b(?:marketing|marketer|social\s+media|media\s+buyer|growth)\b/i, 'Marketing'],
+  [/\b(?:sales|business\s+development|account\s+executive|bdr|sdr)\b/i, 'Sales'], [/\b(?:customer\s+(?:support|service|success)|support\s+(?:agent|specialist)|call\s+cent(?:er|re)|csr)\b/i, 'Customer Support'],
+  [/\b(?:content\s+writer|copywriter|writer|editor|proofreader|journalist)\b/i, 'Content & Writing'], [/\b(?:project\s+manager|product\s+manager|scrum\s+master|project\s+coordinator|product\s+owner)\b/i, 'Product & Project'],
+  [/\b(?:hr|human\s+resources|recruiter|talent\s+acquisition)\b/i, 'HR & Recruiting'], [/\b(?:accountant|bookkeeper|finance|accounts|auditor)\b/i, 'Finance & Accounting'],
+  [/\b(?:virtual\s+assistant|admin(?:istrative)?\s+assistant|data\s+entry|office\s+(?:manager|assistant)|operations)\b/i, 'Admin & Operations'],
+  [/\b(?:teacher|lecturer|tutor|instructor)\b/i, 'Education'], [/\b(?:doctor|nurse|pharmacist|medical)\b/i, 'Healthcare'], [/\b(?:lawyer|advocate|legal|paralegal)\b/i, 'Legal'],
+];
+const SKILL_ALIAS = { 'Test automation': ['test automation', 'automation testing', 'automated testing'], 'API testing': ['api testing', 'rest api testing'], 'AI/ML': ['machine learning', 'artificial intelligence'], 'Agile/Scrum': ['agile', 'scrum'], 'Cucumber/BDD': ['cucumber', 'bdd'], 'Banking/Fintech': ['fintech'], 'Blockchain/Web3': ['blockchain', 'web3'] };
+// Exact words only here (a CV says "Mobile: 0300…" or "high-performance team" without meaning the skill).
+const literalRe = (name) => {
+  const alts = SKILL_ALIAS[name] || (name.includes('/') && name !== 'CI/CD' ? name.split('/') : [name]);
+  return new RegExp(`(?<![a-z0-9])(?:${alts.map((a) => a.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '[\\s-]*')).join('|')})(?![a-z0-9])`, 'i');
+};
+const article = (t) => {
+  const w = t.split(/\s+/)[0];
+  const an = /^[A-Z]{2,}/.test(w) ? /^[AEFHILMNORSX]/.test(w) : /^[aeiou]/i.test(w) && !/^(?:uni|use|eu|one)/i.test(w);
+  return `${an ? 'an' : 'a'} ${t}`;
+};
+const titleCase = (s) => (s === s.toUpperCase() ? s.toLowerCase().replace(/(^|[\s'-])[a-z]/g, (m) => m.toUpperCase()) : s);
+
+function parseCv({ lines, links }) {
+  const all = lines.map((l) => l.t);
+  const text = all.join('\n');
+  const got = {};
+  // Contacts.
+  const emails = [...text.matchAll(/[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,24}/gi)].map((m) => m[0]);
+  const mailto = links.filter((u) => /^mailto:/i.test(u)).map((u) => decodeURIComponent(u.slice(7).split('?')[0]));
+  got.email = [...emails, ...mailto].map((e) => e.toLowerCase()).find((e) => EMAIL_OK.test(e)) || '';
+  const phones = [...text.matchAll(/(?:\+|00)?\d[\d\s().-]{7,}\d/g)].map((m) => m[0].trim()).filter((p) => { const d = p.replace(/\D/g, ''); return d.length >= 10 && d.length <= 15 && !/^(?:19|20)\d{2}\D+(?:19|20)\d{2}$/.test(p); });
+  got.phone = (phones.find((p) => /^(?:\+|00|0)/.test(p)) || phones[0] || '').replace(/\s+/g, ' ');
+  const urls = [...links.filter((u) => /^https?:/i.test(u)), ...[...text.matchAll(/(?<![@\w.])(?:https?:\/\/)?(?:www\.)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|net|org|io|dev|app|me|pk|co|ai|xyz|site|online|tech|page|link)(?:\/[^\s,;)|]*)?/gi)].map((m) => m[0])]
+    .map((u) => (/^https?:/i.test(u) ? u : `https://${u}`).replace(/[.)]+$/, ''));
+  const li = urls.find((u) => /linkedin\.com\/in\//i.test(u));
+  got.linkedin = li ? `https://www.linkedin.com/in/${li.split(/linkedin\.com\/in\//i)[1].replace(/[/?#].*$/, '')}` : '';
+  const site = urls.filter((u) => !/linkedin\.com|mailto:|google\.|gmail\.|facebook\.com\/?$|wa\.me|whatsapp/i.test(u) && !emails.some((e) => u.toLowerCase().includes(e.split('@')[1].toLowerCase()) && !/github|behance|dribbble|vercel|netlify/i.test(u)));
+  got.portfolio = (site.find((u) => /github\.io|vercel\.app|netlify\.app|behance\.net|dribbble\.com|portfolio|wixsite|carrd|notion\.site/i.test(u)) || site.find((u) => /github\.com\/[^/]+\/?$/i.test(u)) || site[0] || '').replace(/\/$/, '');
+  // Name: the biggest text near the top that looks like a name.
+  const isName = (t) => /^[A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.'-]*){1,3}$/.test(t) && !ROLE_WORD.test(t) && !CV_HEADING.test(t) && !/\b(?:resume|curriculum|vitae|cv|page|contact|address)\b/i.test(t) && t.length <= 40;
+  const top = lines.slice(0, 12);
+  const named = top.filter((l) => isName(l.t)).sort((a, b) => b.size - a.size);
+  got.name = named.length ? titleCase(named[0].t) : '';
+  // Headline: a job title near the name.
+  const ni = all.findIndex((t) => titleCase(t) === got.name);
+  const near = all.slice(Math.max(0, ni + 1), Math.max(0, ni + 1) + 4).concat(all.slice(0, 6));
+  const role = near.find((t) => ROLE_WORD.test(t) && t.length <= 80 && !/@|\d{5,}|https?:|www\./i.test(t) && !CV_HEADING.test(t));
+  const roleText = role ? role.split(/\s*[|•·]\s*/)[0].replace(/[,.;:]+$/, '').trim() : '';
+  if (roleText && roleText.length <= 60) got.headline = article(roleText);
+  // Sections (wrapped lines joined back together).
+  const sec = {};
+  let curSec = null;
+  for (const t of all) {
+    const h = t.match(CV_HEADING);
+    if (h && t.length <= 40) { curSec = h[1].toLowerCase().replace(/\s.*$/, ''); sec[curSec] ||= []; continue; }
+    if (!curSec) continue;
+    const arr = sec[curSec], prev = arr[arr.length - 1];
+    if (prev && /^[a-z(]/.test(t) && !/[.:]$/.test(prev)) arr[arr.length - 1] = `${prev} ${t}`; else arr.push(t);
+  }
+  const summary = (sec.summary || sec.profile || sec.about || sec.objective || []).join(' ').replace(/\s+/g, ' ').trim();
+  // Skills: what the skills section lists, then known skills found anywhere else.
+  const fromSection = (sec.skills || sec.tools || sec.competencies || sec.expertise || []).flatMap((t) => t.replace(/^[^:]{2,30}:\s*/, '').split(/\s*(?:[,;|•·●▪■]|\s-\s|\t)\s*/))
+    .map((t) => t.replace(/^[-–*]\s*/, '').replace(/[.()]+$/g, '').trim()).filter((t) => t.length >= 2 && t.length <= 30 && t.split(/\s+/).length <= 4 && !/^(?:and|etc|others?)$/i.test(t));
+  const body = all.filter((t) => !/@|\+?\d[\d\s().-]{8,}\d|^(?:mobile|phone|cell|tel|email|address)\b/i.test(t)).join('\n');
+  const vocab = [...new Set([...Object.values(SKILL_SUGGEST).flat(), ...JD_SKILLS.map((s) => s[0])])];
+  const found = vocab.filter((v) => literalRe(v).test(body));
+  const skills = [];
+  for (const s of fromSection) if (!skills.some((k) => lc(k) === lc(s) || (literalRe(k).test(s) && literalRe(s).test(k)))) skills.push(s);
+  // A known skill found elsewhere is left out when it's part of one already listed ("Research" in "Keyword Research").
+  for (const s of found) if (!skills.some((k) => lc(k) === lc(s) || literalRe(s).test(k))) skills.push(s);
+  got.skills = skills.slice(0, 20).join(', ');
+  // Field: the job title first, then which field's usual skills the CV has most of.
+  const titleField = FIELD_TITLE.find(([re]) => re.test(roleText))?.[1] || FIELD_TITLE.find(([re]) => re.test(summary.slice(0, 160)))?.[1];
+  const bySkills = Object.entries(SKILL_SUGGEST).map(([f, list]) => [f, list.filter((x) => skills.some((k) => lc(k) === lc(x))).length]).sort((a, b) => b[1] - a[1])[0];
+  got.field = titleField || (bySkills && bySkills[1] >= 2 ? bySkills[0] : '');
+  // Intro: title, city, years and top skills, in one sentence after "I'm <name>,".
+  const head = all.slice(0, 15).join(' ');
+  const city = CITIES.find((c) => new RegExp(`\\b${c}\\b`, 'i').test(head)) || CITIES.find((c) => new RegExp(`\\b${c}\\b`, 'i').test(summary));
+  let years = +(text.match(/(\d{1,2})\+?\s*(?:years?|yrs?)(?:\s+of)?(?:\s+\w+){0,3}?\s+experience/i)?.[1] || 0);
+  if (!years) {
+    const ys = (sec.experience || sec.employment || sec.work || []).join(' ').match(/\b(?:19|20)\d{2}\b/g)?.map(Number).filter((y) => y >= 1980 && y <= new Date().getFullYear());
+    if (ys?.length) years = new Date().getFullYear() - Math.min(...ys);
+  }
+  const top3 = skills.slice(0, 3);
+  if (roleText || city || years || top3.length) {
+    got.intro = `${roleText ? article(roleText) : 'a professional'}${city ? ` based in ${city}` : ''}${years > 0 && years < 45 ? ` with ${years} year${years === 1 ? '' : 's'} of experience` : ''}${top3.length ? `${years ? ' in' : ' skilled in'} ${listJoin(top3)}` : ''}`;
+  }
+  // Best result: the first achievement with a number in it.
+  const bullets = [...(sec.experience || []), ...(sec.employment || []), ...(sec.work || []), ...(sec.achievements || []), ...(sec.projects || []), ...all]
+    .map((t) => t.replace(/^[\s•●▪■*–-]+/, '').trim());
+  const win = bullets.find((t) => /^(?:reduced|increased|improved|cut|grew|boosted|delivered|launched|built|led|achieved|saved|automated|ranked|generated|drove|raised|decreased|shipped|optimi[sz]ed|doubled|tripled|scaled)\b/i.test(t) && /\d/.test(t) && t.length >= 30 && t.length <= 240);
+  if (win) got.highlight = `In my recent work, I ${win[0].toLowerCase()}${win.slice(1).replace(/[.;\s]+$/, '')}.`;
+  if (summary) got.more = (summary.match(/[^.!?]+[.!?]+/g) || [summary]).slice(0, 2).join(' ').replace(/\s+/g, ' ').trim().slice(0, 450);
+  for (const k of Object.keys(got)) if (!got[k]) delete got[k];
+  return got;
+}
+
+let cvParsed = null;
+// After a CV upload: read it, fill what's empty (all of it for a new profile), and show what was filled.
+async function autofillFromCv(file) {
+  const box = $('#cvFill');
+  box.hidden = false;
+  box.innerHTML = '<span class="muted">Reading your CV to fill in your details…</span>';
+  let got;
+  try { got = parseCv(await cvLines(file)); } catch (err) {
+    box.innerHTML = `<span>${err.message === 'old-doc' ? 'This is an old Word file (.doc), which the browser can’t read — save it as PDF or .docx to fill your details from it, or type them below.' : 'Couldn’t read text from this CV (it may be a scanned picture) — type your details below.'}</span>`;
+    pfEditing = true; renderProfileView(); return;
+  }
+  cvParsed = got;
+  const keys = PROFILE_FIELDS.filter((k) => got[k]);
+  if (!keys.length) { box.innerHTML = '<span>No details could be read from this CV — type them below.</span>'; pfEditing = true; renderProfileView(); return; }
+  const fresh = !profileReady();
+  const next = { ...prof }, filled = [], differ = [];
+  for (const k of keys) {
+    if (fresh || !prof[k]) { next[k] = got[k]; filled.push(k); } else if (lc(prof[k]) !== lc(got[k])) differ.push(k);
+  }
+  applyProfile(next, filled.length > 0);
+  renderCvFill(filled, differ);
+}
+// Save a profile change from the CV (only once there's a name and a valid email to sign with).
+function applyProfile(next, changed) {
+  if (!changed) return;
+  const fieldChanged = next.field && next.field !== prof.field;
+  if (next.name && EMAIL_OK.test(next.email || '')) {
+    prof = next;
+    store.set(PROFILE_KEY, prof);
+    skillMatchCache.clear();
+    if (fieldChanged) { live.cat = prof.field; live.limit = PAGE; savePrefs(); }
+    pfEditing = false;
+    renderProfileUi(); personalize(); renderSetup(); renderLive(); renderHome();
+  } else {
+    // Not enough to save yet: put what was found in the form and ask for the rest.
+    renderProfileUi();
+    PROFILE_FIELDS.forEach((k) => { const el = $(`#pf-${k}`); if (el && next[k]) el.value = next[k]; });
+    renderSuggest();
+    pfEditing = true; renderProfileView();
+    setTimeout(() => $(next.name ? '#pf-email' : '#pf-name')?.focus(), 60);
+  }
+}
+function renderCvFill(filled, differ) {
+  const box = $('#cvFill');
+  const FILL_NAMES = { linkedin: 'LinkedIn', headline: 'job title', intro: 'intro', highlight: 'best result', more: 'cover-letter summary' };
+  const names = (ks) => listJoin(ks.map((k) => FILL_NAMES[k] || PF_LABELS[k].toLowerCase()));
+  const saved = profileReady() && filled.length;
+  box.innerHTML = `<span>${filled.length ? `✓ Filled in from your CV: <b>${esc(names(filled))}</b>.${saved ? ' Saved — check them below and press Edit details to change anything.' : ' Add what’s missing below, then Save details.'}` : 'Your details were already filled in.'}${differ.length > 3 ? ' This CV’s details are different from your saved ones.' : differ.length ? ` Your CV has a different ${esc(names(differ))}.` : ''}</span>
+    <span class="dlg-row">${saved ? '<button class="btn small primary" type="button" data-cvfill="edit">Edit details</button>' : ''}${differ.length ? `<button class="btn small" type="button" data-cvfill="all">${differ.length > 3 ? 'Replace my details with this CV’s' : `Use the CV’s ${esc(names(differ))}`}</button>` : ''}<button class="btn small" type="button" data-cvfill="close">Close</button></span>`;
+  if (location.hash !== '#profile') toast(filled.length ? `Details filled in from your CV — ${saved ? 'check them in Profile' : 'add what’s missing in Profile'}.` : 'CV saved.', 'Profile', () => go('profile'));
+}
+$('#cvFill').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cvfill]');
+  if (!b) return;
+  if (b.dataset.cvfill === 'close') $('#cvFill').hidden = true;
+  if (b.dataset.cvfill === 'edit') { pfEditing = true; renderProfileView(); $('#profilePanel').scrollIntoView({ block: 'start', behavior: 'smooth' }); setTimeout(() => $('#pf-name').focus({ preventScroll: true }), 300); }
+  if (b.dataset.cvfill === 'all' && cvParsed) {
+    const differ = PROFILE_FIELDS.filter((k) => cvParsed[k] && prof[k] && lc(prof[k]) !== lc(cvParsed[k]));
+    applyProfile({ ...prof, ...Object.fromEntries(differ.map((k) => [k, cvParsed[k]])) }, true);
+    renderCvFill(differ, []);
+  }
+});
 $('#cvFile').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   e.target.value = '';
@@ -1971,6 +2253,7 @@ $('#cvFile').addEventListener('change', async (e) => {
   try {
     await saveCv(file);
     toast(`CV saved: ${file.name}`);
+    autofillFromCv(file);
     if ($('#mailDlg').open && !$('#mAttach').checked) { $('#mAttach').checked = true; toggleCvLine(true); }
     if ($('#mailDlg').open) renderMailActions();
   } catch (err) { toast(err.message); }
