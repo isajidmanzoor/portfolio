@@ -1,6 +1,7 @@
-// Sends one job-application email (optionally with the CV attached) from Sajid's Gmail.
+// Sends one job-application email (optionally with the CV attached) from the site owner's Gmail.
 // Set in Vercel: GMAIL_USER, GMAIL_APP_PASSWORD (a Google app password) and JOBCENTER_KEY
-// (a password typed once in Job Center). Without them Job Center falls back to Gmail compose.
+// (a password typed once in Job Center). Without them Job Center uses "Connect Gmail" (when
+// GOOGLE_CLIENT_ID is set) or falls back to Gmail compose.
 import crypto from 'node:crypto';
 import nodemailer from 'nodemailer';
 
@@ -32,7 +33,10 @@ const fail = (res, code, error) => res.status(code).json({ ok: false, error });
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
-  if (req.method === 'GET') return res.status(200).json({ configured: configured(), from: configured() ? process.env.GMAIL_USER : null });
+  // googleClientId (public, not a secret) turns on "Connect Gmail": each visitor sends from their
+  // own Gmail straight from the browser, so nothing in this file is involved.
+  const gid = String(process.env.GOOGLE_CLIENT_ID || '').trim();
+  if (req.method === 'GET') return res.status(200).json({ configured: configured(), from: configured() ? process.env.GMAIL_USER : null, googleClientId: /^[\w-]+\.apps\.googleusercontent\.com$/.test(gid) ? gid : null });
   if (req.method !== 'POST') return fail(res, 405, 'Use POST.');
   if (!configured()) return fail(res, 503, 'Email sending is not set up yet (GMAIL_USER, GMAIL_APP_PASSWORD and JOBCENTER_KEY in Vercel).');
 

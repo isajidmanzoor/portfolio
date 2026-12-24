@@ -504,20 +504,25 @@ details[open] > .profile-sum::after{content:'Close ▴';}
         <input type="file" id="cvFile" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
         <div class="dlg-row" style="margin-top:12px;justify-content:space-between;">
           <span id="sendStatus" class="muted">Checking email sending…</span>
+          <span class="dlg-row">
+            <button class="btn small primary" type="button" id="gmailConnect" hidden>Connect Gmail</button>
+            <button class="btn small" type="button" id="gmailDisconnect" hidden>Disconnect</button>
+          </span>
           <span class="dlg-row" id="keyRow" hidden>
             <input type="password" id="mailKey" placeholder="Job Center key" autocomplete="off" aria-label="Job Center key">
             <button class="btn small" type="button" id="saveKey">Save key</button>
           </span>
         </div>
-        <details style="margin-top:10px;font-size:12.5px;color:var(--text-dim);">
-          <summary style="cursor:pointer;color:var(--accent);">Turn on one-click sending with the CV attached (free)</summary>
+        <details id="ownerSetup" style="margin-top:10px;font-size:12.5px;color:var(--text-dim);">
+          <summary style="cursor:pointer;color:var(--accent);">Site owner: turn on “Connect Gmail” for everyone (free, once)</summary>
           <ol style="margin:8px 0 0 18px;display:flex;flex-direction:column;gap:4px;">
-            <li>Google Account → Security → turn on <b>2-Step Verification</b>.</li>
-            <li>Open <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener" style="color:var(--accent);">myaccount.google.com/apppasswords</a>, create an app password named “Job Center”.</li>
-            <li>Vercel → portfolio → Settings → Environment Variables: <code>GMAIL_USER</code> = your Gmail address, <code>GMAIL_APP_PASSWORD</code> = the 16-letter app password, <code>JOBCENTER_KEY</code> = a long password you choose.</li>
-            <li>Redeploy, then type the same <code>JOBCENTER_KEY</code> above once on each device.</li>
+            <li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener" style="color:var(--accent);">Google Cloud</a>: create a project, then APIs &amp; Services → enable the <b>Gmail API</b>.</li>
+            <li>Google Auth Platform → Branding: app name “Job Center” and your email. Audience: External, then <b>Publish app</b>. Data access: add the scope <code>…/auth/gmail.send</code>.</li>
+            <li>Clients → Create client → Web application → Authorized JavaScript origins: <code>https://sajidthebhatti.vercel.app</code> → Create, and copy the <b>Client ID</b> (it is public, not a password).</li>
+            <li>Vercel → portfolio → Settings → Environment Variables: <code>GOOGLE_CLIENT_ID</code> = that Client ID, then Redeploy.</li>
           </ol>
-          <p style="margin-top:6px;">Until then, emails open in Gmail ready to send — you attach the CV there.</p>
+          <p style="margin-top:6px;">After that every visitor just presses Connect Gmail and allows it in Google’s window; emails go from their own Gmail, with the CV attached. Until Google reviews the app, the window says “Google hasn’t verified this app” (Advanced → Continue), for up to 100 people.</p>
+          <p style="margin-top:6px;">Or, for your own Gmail only: create an app password at <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener" style="color:var(--accent);">myaccount.google.com/apppasswords</a> (needs 2-Step Verification), set <code>GMAIL_USER</code>, <code>GMAIL_APP_PASSWORD</code> and <code>JOBCENTER_KEY</code> in Vercel, redeploy, and type the same <code>JOBCENTER_KEY</code> above once on each device.</p>
         </details>
       </div>
       <details class="panel" id="profilePanel" style="margin-bottom:18px;">
@@ -1751,27 +1756,155 @@ const blobToBase64 = (blob) => new Promise((resolve, reject) => {
   r.readAsDataURL(blob);
 });
 
-/* Sending: one click through /api/send when set up, otherwise Gmail compose. */
+/* Sending. Three ways, best first:
+   - "Connect Gmail": each visitor allows Job Center, in Google's own window, to send email from
+     their Gmail (gmail.send). The browser sends straight to Gmail; the short-lived access token
+     stays in this tab's memory and never reaches our server. Needs GOOGLE_CLIENT_ID in Vercel.
+   - The site owner's server setup (/api/send with a Gmail app password and a Job Center key).
+   - Neither: Gmail or the mail app opens with everything filled in, ready to send. */
 const KEY_KEY = 'jc_mail_key';
+const GMAIL_KEY = 'jc_gmail';
+const GMAIL_SEND = 'https://www.googleapis.com/auth/gmail.send';
 let mailCfg = { configured: false, from: null, checked: false };
+const gmail = { clientId: null, ready: false, token: '', exp: 0, email: store.get(GMAIL_KEY, {}).email || '' };
+let tokenClient = null, tokenWait = null;
 async function checkMail() {
   try {
     const r = await fetch('/api/send', { headers: { Accept: 'application/json' } });
     const d = await r.json();
     mailCfg = { configured: !!d.configured, from: d.from || null, checked: true };
+    if (d.googleClientId) initGmail(d.googleClientId);
   } catch { mailCfg = { configured: false, from: null, checked: true }; }
   renderSendUi();
 }
 const mailKey = () => store.get(KEY_KEY, '');
+// Google's sign-in library is loaded ahead of time: its window is a pop-up, which browsers only
+// allow when it opens straight from a click.
+function initGmail(clientId) {
+  gmail.clientId = clientId;
+  const ready = () => {
+    tokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: clientId,
+      scope: `openid email ${GMAIL_SEND}`,
+      callback: (r) => {
+        const w = tokenWait; tokenWait = null;
+        if (r.error) { w?.reject(new Error(r.error === 'access_denied' ? 'Sending was not allowed in the Google window.' : (r.error_description || r.error))); return; }
+        if (!google.accounts.oauth2.hasGrantedAllScopes(r, GMAIL_SEND)) { w?.reject(new Error('Tick “Send email on your behalf” in the Google window — Job Center needs it to send your applications.')); return; }
+        gmail.token = r.access_token;
+        gmail.exp = Date.now() + (Number(r.expires_in) || 3600) * 1000 - 120e3;
+        w?.resolve(r.access_token);
+      },
+      error_callback: (e) => {
+        const w = tokenWait; tokenWait = null;
+        w?.reject(new Error(e?.type === 'popup_closed' ? 'The Google window was closed before sending was allowed.'
+          : e?.type === 'popup_failed_to_open' ? 'The browser blocked the Google window — allow pop-ups for this site, then try again.'
+            : (e?.message || 'Google sign-in did not finish.')));
+      },
+    });
+    gmail.ready = true;
+    renderSendUi();
+    if ($('#mailDlg').open) renderMailActions();
+  };
+  if (window.google?.accounts?.oauth2) { ready(); return; }
+  const s = Object.assign(document.createElement('script'), { src: 'https://accounts.google.com/gsi/client', async: true });
+  s.onload = () => { try { ready(); } catch { /* blocked or changed: the other ways still work */ } };
+  document.head.appendChild(s);
+}
+// Call straight from a click: the first time (or after an hour) it opens Google's window.
+function gmailToken(fresh = false) {
+  if (!fresh && gmail.token && Date.now() < gmail.exp) return Promise.resolve(gmail.token);
+  if (!tokenClient) return Promise.reject(new Error('Google sign-in is still loading — try again in a moment.'));
+  return new Promise((resolve, reject) => {
+    tokenWait?.reject(new Error('Cancelled.'));
+    tokenWait = { resolve, reject };
+    tokenClient.requestAccessToken({ prompt: gmail.email && !fresh ? '' : 'consent', login_hint: gmail.email || prof.email || '' });
+  });
+}
+async function gmailWho(token) {
+  if (gmail.email) return gmail.email;
+  const r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: `Bearer ${token}` } });
+  const d = await r.json().catch(() => ({}));
+  if (d.email) { gmail.email = String(d.email).toLowerCase(); store.set(GMAIL_KEY, { email: gmail.email }); renderSendUi(); }
+  return gmail.email;
+}
+function gmailDisconnect() {
+  try { if (gmail.token) google.accounts.oauth2.revoke(gmail.token, () => {}); } catch { /* already gone */ }
+  gmail.token = ''; gmail.exp = 0; gmail.email = '';
+  store.set(GMAIL_KEY, {});
+  renderSendUi();
+  if ($('#mailDlg').open) renderMailActions();
+}
+// How emails leave this device.
+function sendMode() {
+  if (gmail.clientId && gmail.email) return 'gmail';
+  if (mailCfg.configured && mailKey()) return 'server';
+  if (gmail.clientId) return 'gmail'; // connects on the first send
+  return 'manual';
+}
+const sendFrom = () => (sendMode() === 'gmail' ? (gmail.email || 'your Gmail') : mailCfg.from || prof.email);
+const b64url = (s) => bytesB64(new TextEncoder().encode(s)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function gmailSend({ to, subject, text, withCv }, token) {
+  const email = await gmailWho(token).catch(() => gmail.email);
+  const name = prof.name.replace(/["\\\r\n]/g, '').trim();
+  const from = email ? (/^[\x20-\x7e]*$/.test(name) ? `"${name}" <${email}>` : `${headerText(name)} <${email}>`) : '';
+  const mime = await mimeMessage({ from, to, subject, text, file: withCv ? cv : null });
+  const headers = { Authorization: `Bearer ${token}` };
+  let res;
+  try {
+    res = mime.length < 3.5e6
+      ? await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ raw: b64url(mime) }) })
+      : await fetch('https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media', { method: 'POST', headers: { ...headers, 'Content-Type': 'message/rfc822' }, body: mime });
+  } catch {
+    throw Object.assign(new Error(mime.length < 3.5e6 ? 'No connection to Gmail — check the internet and try again.' : `Gmail would not take a CV this big (${kb(cv.size)}) from the browser — export it smaller (under 2.5 MB).`), { stop: true });
+  }
+  const data = await res.json().catch(() => ({}));
+  if (res.ok && data.id) return data.id;
+  const why = data.error?.message || `HTTP ${res.status}`;
+  if (res.status === 401) { gmail.token = ''; throw Object.assign(new Error('Google sign-in expired — press Send again to reconnect.'), { stop: true }); }
+  if (res.status === 429 || /rate|quota|limit/i.test(why)) throw Object.assign(new Error('Gmail says you have sent too many emails for now — try again later.'), { stop: true });
+  if (res.status === 403) throw Object.assign(new Error(`Gmail refused (${why}) — press Disconnect, then Connect Gmail again and allow sending.`), { stop: true });
+  throw new Error(`Gmail could not send it: ${why}`);
+}
+// One email by whichever way this device has. Resolves to how it went (for the tracker note).
+async function sendOne({ to, subject, text, withCv, copyToMe = false }, token) {
+  if (sendMode() === 'gmail') {
+    await gmailSend({ to, subject, text, withCv }, token || await gmailToken());
+    return withCv ? 'sent from Gmail with CV' : 'sent from Gmail';
+  }
+  const attachment = withCv ? { name: cv.name, data: await blobToBase64(cv.blob) } : null;
+  let res;
+  try {
+    res = await fetch('/api/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: mailKey(), to, subject, text, fromName: prof.name, copyToMe, attachment }) });
+  } catch { throw Object.assign(new Error('No connection — check the internet and try again.'), { stop: true }); }
+  const data = await res.json().catch(() => ({ error: `The server answered HTTP ${res.status}.` }));
+  if (res.ok && data.ok) return attachment ? 'sent with CV' : 'sent';
+  if (res.status === 401) { store.set(KEY_KEY, ''); renderSendUi(); }
+  throw Object.assign(new Error(data.error || `Sending failed (HTTP ${res.status}).`), { stop: [401, 429, 503].includes(res.status) });
+}
 function renderSendUi() {
   const s = $('#sendStatus');
   if (!mailCfg.checked) return;
-  $('#keyRow').hidden = !mailCfg.configured || !!mailKey();
-  if (!mailCfg.configured) s.textContent = 'One-click sending is off — emails open in Gmail ready to send, and you attach the CV there.';
-  else if (!mailKey()) s.innerHTML = `One-click sending is set up (from <b>${esc(mailCfg.from)}</b>). Enter your Job Center key once on this device:`;
-  else s.innerHTML = `✓ One-click sending on — from <b>${esc(mailCfg.from)}</b>, CV attached. <button class="btn small" type="button" id="forgetKey">Forget key</button>`;
+  const mode = sendMode();
+  $('#gmailConnect').hidden = !(gmail.clientId && !gmail.email);
+  $('#gmailConnect').disabled = !gmail.ready;
+  $('#gmailDisconnect').hidden = !(gmail.clientId && gmail.email);
+  $('#keyRow').hidden = !mailCfg.configured || !!mailKey() || !!gmail.clientId;
+  if (gmail.clientId && gmail.email) s.innerHTML = `✓ Sending from your Gmail: <b>${esc(gmail.email)}</b>, CV attached. Your password never reaches this site.`;
+  else if (mode === 'server') s.innerHTML = `✓ One-click sending on — from <b>${esc(mailCfg.from)}</b>, CV attached. <button class="btn small" type="button" id="forgetKey">Forget key</button>`;
+  else if (gmail.clientId) s.textContent = 'Send applications from your own Gmail with one click: Google asks you once to allow it. Your password never reaches this site.';
+  else if (mailCfg.configured) s.innerHTML = `One-click sending is set up (from <b>${esc(mailCfg.from)}</b>). Enter your Job Center key once on this device:`;
+  else s.textContent = 'One-click sending is off — emails open in Gmail ready to send, and you attach the CV there.';
   $('#forgetKey')?.addEventListener('click', () => { store.set(KEY_KEY, ''); renderSendUi(); if ($('#mailDlg').open) renderMailActions(); });
 }
+$('#gmailConnect').addEventListener('click', async () => {
+  try {
+    const token = await gmailToken(true);
+    const email = await gmailWho(token);
+    toast(`Gmail connected${email ? `: ${email}` : ''} — applications now go from your Gmail.`);
+    if ($('#quickDlg').open && !quick.running) renderQuick();
+  } catch (err) { toast(err.message); }
+});
+$('#gmailDisconnect').addEventListener('click', () => { gmailDisconnect(); toast('Gmail disconnected on this device.'); });
 $('#saveKey').addEventListener('click', () => {
   const k = $('#mailKey').value.trim();
   if (k.length < 8) { toast('Use the JOBCENTER_KEY you set in Vercel (at least 8 characters).'); return; }
@@ -1842,10 +1975,10 @@ function canShareCv() {
   try { return navigator.canShare({ files: [cvFile()] }); } catch { return false; }
 }
 function renderMailActions() {
-  const one = mailCfg.configured && !!mailKey();
+  const mode = sendMode(), one = mode !== 'manual';
   const withCv = attachOn();
   const share = withCv && canShareCv();
-  $('#mCopyWrap').hidden = !one;
+  $('#mCopyWrap').hidden = mode !== 'server'; // Gmail keeps its own copy in Sent
   // On phones the share sheet attaches the CV but cannot fill "To" (an Android/iOS limit);
   // the second button fills "To" and leaves attaching to the user.
   $('#mActions').innerHTML = one
@@ -1855,7 +1988,7 @@ function renderMailActions() {
        ${cv ? '<button class="btn" type="button" data-mail="cv">Download CV</button>' : ''}
        <button class="btn" type="button" data-mail="done" hidden>✓ I sent it — mark as applied</button>`;
   $('#mNote').textContent = one
-    ? `Sends from ${mailCfg.from}. One personal email per job — repeated or bulk emails get flagged as spam.`
+    ? `${mode === 'gmail' && !gmail.email ? 'Sends from your Gmail — the first time, Google asks you to allow it.' : `Sends from ${sendFrom()}.`} One personal email per job — repeated or bulk emails get flagged as spam.`
     : withCv
       ? (share
         ? '“CV attached”: pick Gmail in the share sheet — the address is copied, so long-press “To” and Paste. “To filled”: Gmail opens with the address, subject and message; the CV is saved to Downloads — attach it with 📎.'
@@ -1868,20 +2001,23 @@ $('#mAttach').addEventListener('change', () => { if ($('#mailDlg').open) renderM
 const bytesB64 = (bytes) => { let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(bin); };
 const wrap76 = (s) => s.replace(/.{1,76}/g, '$&\r\n').trimEnd();
 const headerText = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${bytesB64(new TextEncoder().encode(s))}?=`);
-async function emlDraft({ to, subject, text }) {
+// The whole email as text (MIME): used for the draft file and for sending through Gmail.
+async function mimeMessage({ from = '', to, subject, text, file = null, draft = false }) {
+  const head = [...(draft ? ['X-Unsent: 1'] : []), ...(from ? [`From: ${from}`] : []), `To: ${to}`, `Subject: ${headerText(subject)}`, 'MIME-Version: 1.0'];
+  const body = wrap76(bytesB64(new TextEncoder().encode(text.replace(/\r?\n/g, '\r\n'))));
+  if (!file) return [...head, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', body, ''].join('\r\n');
   const boundary = `jc-${uid()}`;
-  const fileName = headerText(cv.name.replace(/["\\\r\n]/g, '_'));
+  const fileName = headerText(file.name.replace(/["\\\r\n]/g, '_'));
   return [
-    'X-Unsent: 1', `To: ${to}`, `Subject: ${headerText(subject)}`, 'MIME-Version: 1.0',
-    `Content-Type: multipart/mixed; boundary="${boundary}"`, '',
-    `--${boundary}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '',
-    wrap76(bytesB64(new TextEncoder().encode(text.replace(/\r?\n/g, '\r\n')))),
-    `--${boundary}`, `Content-Type: ${cv.type}; name="${fileName}"`, 'Content-Transfer-Encoding: base64',
+    ...head, `Content-Type: multipart/mixed; boundary="${boundary}"`, '',
+    `--${boundary}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', body,
+    `--${boundary}`, `Content-Type: ${file.type}; name="${fileName}"`, 'Content-Transfer-Encoding: base64',
     `Content-Disposition: attachment; filename="${fileName}"`, '',
-    wrap76(bytesB64(new Uint8Array(await cv.blob.arrayBuffer()))),
+    wrap76(bytesB64(new Uint8Array(await file.blob.arrayBuffer()))),
     `--${boundary}--`, '',
   ].join('\r\n');
 }
+const emlDraft = ({ to, subject, text }) => mimeMessage({ to, subject, text, file: cv, draft: true });
 // mailto through a link click: the page (and the open dialog) stays as it is.
 function openMailto(href) {
   const a = Object.assign(document.createElement('a'), { href });
@@ -1931,23 +2067,24 @@ $('#mailForm').addEventListener('submit', async (e) => {
   $('#mError').textContent = '';
   let msg;
   try { msg = readCompose(); } catch (err) { $('#mError').textContent = err.message; return; }
+  // Google's window (first send, or after an hour) has to open straight from this click.
+  const tokenP = sendMode() === 'gmail' ? gmailToken() : null;
+  tokenP?.catch(() => {});
   if (!alreadyEmailed(msg.to)) return;
   const c = store.get('jc_mail_count', {});
   if (c.day === today() && c.n >= 20 && !confirm(`You have sent ${c.n} emails today. Keep them personal — send this one too?`)) return;
-  btn.disabled = true; btn.textContent = 'Sending…';
+  btn.disabled = true; btn.textContent = tokenP && !gmail.token ? 'Waiting for Google…' : 'Sending…';
   try {
-    const attachment = $('#mAttach').checked && cv ? { name: cv.name, data: await blobToBase64(cv.blob) } : null;
-    const res = await fetch('/api/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: mailKey(), ...msg, fromName: prof.name, copyToMe: $('#mCopy').checked, attachment }) });
-    const data = await res.json().catch(() => ({ error: `The server answered HTTP ${res.status}.` }));
-    if (!res.ok || !data.ok) {
-      if (res.status === 401) { store.set(KEY_KEY, ''); renderSendUi(); renderMailActions(); }
-      throw new Error(data.error || `Sending failed (HTTP ${res.status}).`);
-    }
-    recordEmail(msg.to, attachment ? 'sent with CV' : 'sent');
+    const token = tokenP ? await tokenP : null;
+    btn.textContent = 'Sending…';
+    const withCv = attachOn();
+    const via = await sendOne({ ...msg, withCv, copyToMe: $('#mCopy').checked }, token);
+    recordEmail(msg.to, via);
     $('#mailDlg').close();
-    toast(`Email sent to ${msg.to}${attachment ? ' with your CV' : ''} ✓`);
+    toast(`Email sent to ${msg.to}${withCv ? ' with your CV' : ''} ✓`);
   } catch (err) {
     $('#mError').textContent = err.message;
+    renderMailActions();
   } finally {
     const again = $('#mSend');
     if (again) { again.disabled = false; again.textContent = 'Send email'; }
@@ -2021,7 +2158,7 @@ const QUICK_DAILY = 25;
 let SEND_GAP_MS = 8000;
 const quick = { mail: [], site: [], skipped: 0, running: false, stop: false, siteShown: 30 };
 const mailsLeftToday = () => { const c = store.get('jc_mail_count', {}); return Math.max(0, QUICK_DAILY - (c.day === today() ? c.n : 0)); };
-const canSend = () => mailCfg.configured && !!mailKey();
+const canSend = () => sendMode() !== 'manual';
 // Addresses a post lists for other things (disability accommodations, payroll, privacy…).
 const NOT_FOR_APPLYING = /accommodat|disabilit|benefit|payroll|billing|invoice|privacy|legal|security|abuse|unsubscribe|no-?reply/i;
 const emailedAddrs = () => new Set(applications.flatMap((a) => [a.email, ...(a.emails || []).map((m) => m.to)]).filter(Boolean).map((e) => e.toLowerCase()));
@@ -2061,7 +2198,7 @@ function quickMailHead() {
   const left = mailsLeftToday();
   const ready = quick.mail.filter((m) => m.state === 'ready').length;
   const n = Math.min(ready, left);
-  if (!mailCfg.configured || !mailKey()) {
+  if (sendMode() === 'manual') {
     const why = mailCfg.configured ? 'One-click sending is set up, but this device needs your Job Center key once' : 'One-click sending is off';
     return `<p>${why}, so for now each one opens in Gmail with the address, subject and message filled in${cv ? ' (attach the CV there: Download CV, then drag it in)' : ''}. ${mailCfg.configured ? '' : 'Turn on sending once (free, about 5 minutes) and all of them go with one click, CV attached.'}</p>
       <div class="dlg-row"><button class="btn small" type="button" data-q="setup">${mailCfg.configured ? 'Enter the key' : 'Turn on one-click sending'}</button>${cv ? '<button class="btn small" type="button" data-q="cvdl">Download CV</button>' : ''}</div>`;
@@ -2070,7 +2207,7 @@ function quickMailHead() {
     ? `<button class="btn small" type="button" data-q="stop"${quick.stop ? ' disabled' : ''}>${quick.stop ? 'Stopping…' : 'Stop'}</button><span class="muted" style="font-size:12px;">Sending — keep this window open.</span>`
     : n ? `<button class="btn primary" type="button" data-q="send">Send ${n} email${n === 1 ? '' : 's'}${cv ? ' with your CV' : ''}</button>`
       : `<span class="muted" style="font-size:12.5px;">${ready ? `Today’s ${QUICK_DAILY} are used up — open Quick apply tomorrow for the other ${ready}.` : 'All sent.'}</span>`;
-  return `<p>One click sends each one its own email — role, company and matching skills filled in${cv ? ', CV attached' : ''} — one every ${Math.round(SEND_GAP_MS / 1000)} seconds, from ${esc(mailCfg.from || prof.email)}. Up to ${QUICK_DAILY} a day keeps your Gmail clear of spam flags${left < QUICK_DAILY ? ` (${left} left today)` : ''}.</p>
+  return `<p>One click sends each one its own email — role, company and matching skills filled in${cv ? ', CV attached' : ''} — one every ${Math.round(SEND_GAP_MS / 1000)} seconds, from ${esc(sendFrom())}${sendMode() === 'gmail' && !gmail.email ? ' (the first time, Google asks you to allow it)' : ''}. Up to ${QUICK_DAILY} a day keeps your Gmail clear of spam flags${left < QUICK_DAILY ? ` (${left} left today)` : ''}.</p>
     ${cv ? '' : '<p class="qa-warn">No CV yet — upload it first so it goes with every email.</p>'}
     <div class="dlg-row">${btn}</div>`;
 }
@@ -2134,9 +2271,13 @@ async function sendQuickMail() {
   if (quick.running || !canSend()) return;
   const queue = quick.mail.map((m, i) => [m, i]).filter(([m]) => m.state === 'ready').slice(0, mailsLeftToday());
   if (!queue.length) return;
+  // Google's window (first time, or after an hour) opens from this click, before anything waits.
+  const tokenP = sendMode() === 'gmail' ? gmailToken() : null;
   quick.running = true; quick.stop = false; quickHead();
-  let attachment = null;
-  try { attachment = cv ? { name: cv.name, data: await blobToBase64(cv.blob) } : null; } catch { attachment = null; }
+  let token = null;
+  try { token = tokenP ? await tokenP : null; } catch (err) {
+    quick.running = false; quickHead(); toast(err.message); return;
+  }
   let sent = 0, failed = 0;
   for (let k = 0; k < queue.length; k++) {
     if (quick.stop || !$('#quickDlg').open) break;
@@ -2144,19 +2285,13 @@ async function sendQuickMail() {
     m.state = 'sending'; m.error = ''; quickRow('m', i);
     const msg = jobMail(m.job);
     try {
-      const res = await fetch('/api/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: mailKey(), to: m.to, subject: msg.subject, text: msg.text, fromName: prof.name, attachment }) });
-      const data = await res.json().catch(() => ({ error: `The server answered HTTP ${res.status}.` }));
-      if (res.ok && data.ok) {
-        m.state = 'sent'; sent++;
-        logEmailed({ company: m.job.company || 'Unknown company', role: m.job.title, link: safeUrl(m.job.url), skills: m.job.skills || [], source: `Live Jobs (${m.job.source}) · Quick apply` }, m.to, attachment ? 'sent with CV' : 'sent');
-      } else {
-        m.state = 'failed'; m.error = data.error || `HTTP ${res.status}`; failed++;
-        // Wrong key, daily limit or sending not set up: the next ones would fail the same way.
-        if (res.status === 401) { store.set(KEY_KEY, ''); renderSendUi(); }
-        if ([401, 429, 503].includes(res.status)) quick.stop = true;
-      }
-    } catch {
-      m.state = 'failed'; m.error = 'No connection — check the internet and try again.'; failed++; quick.stop = true;
+      const via = await sendOne({ to: m.to, subject: msg.subject, text: msg.text, withCv: !!cv }, token);
+      m.state = 'sent'; sent++;
+      logEmailed({ company: m.job.company || 'Unknown company', role: m.job.title, link: safeUrl(m.job.url), skills: m.job.skills || [], source: `Live Jobs (${m.job.source}) · Quick apply` }, m.to, via);
+    } catch (err) {
+      m.state = 'failed'; m.error = err.message; failed++;
+      // Signed out, daily limit, not set up or offline: the next ones would fail the same way.
+      if (err.stop) quick.stop = true;
     }
     quickRow('m', i);
     if (k < queue.length - 1) await quickPause(SEND_GAP_MS);
