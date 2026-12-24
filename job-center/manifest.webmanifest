@@ -1,0 +1,23 @@
+{
+  "name": "Job Center: live jobs with HR emails",
+  "short_name": "Job Center",
+  "description": "Fresh jobs from around the world with the hiring email found for you, an application tracker, messages and quick apply. Free, no sign-up.",
+  "id": "/job-center/",
+  "start_url": "/job-center/",
+  "scope": "/job-center/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f1115",
+  "theme_color": "#0f1115",
+  "lang": "en",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "/job-center/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/job-center/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/job-center/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Live Jobs", "url": "/job-center/#live", "icons": [{ "src": "/job-center/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Tracker", "url": "/job-center/#tracker", "icons": [{ "src": "/job-center/icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

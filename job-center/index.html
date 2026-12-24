@@ -6,6 +6,8 @@
 <title>Job Center: Free Live Jobs with HR Emails &amp; Quick Apply</title>
 <meta name="description" content="Free job search: fresh jobs from 13 job boards and 40 company career pages, the HR email for each job, and quick apply from your own Gmail. No sign-up.">
 <meta name="theme-color" content="#0f1115">
+<link rel="manifest" href="/job-center/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/job-center/icons/icon-192.png">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <link rel="canonical" href="https://sajidthebhatti.vercel.app/job-center/">
 <script type="application/ld+json">
@@ -143,7 +145,7 @@
   --border:#262b33;
   --text:#e8eaed;
   --text-dim:#9aa1ab;
-  --text-dimmer:#6b717c;
+  --text-dimmer:#808896; /* 5.3:1 on the page, 4.9:1 on a panel (WCAG AA) */
   --accent:#4fd1c5;
   --accent-dim:#1f3a37;
   --amber:#f6c86a;
@@ -167,7 +169,7 @@ button, input, textarea, select{font-family:inherit;}
 
 /* ---------- sidebar ---------- */
 .sidebar{width:228px;flex-shrink:0;background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:18px 14px;}
-.back-link{display:inline-flex;align-items:center;gap:6px;color:var(--text-dimmer);font-size:12px;text-decoration:none;padding:4px 10px;margin-bottom:10px;border-radius:6px;}
+.back-link{display:inline-flex;align-items:center;gap:6px;color:var(--text-dimmer);font-size:12px;text-decoration:none;padding:6px 10px;min-height:28px;margin-bottom:10px;border-radius:6px;}
 .back-link:hover{color:var(--accent);}
 .brand{font-weight:700;font-size:15px;padding:4px 10px 18px;color:var(--text);}
 .brand .dim{color:var(--text-dimmer);font-weight:500;}
@@ -528,7 +530,7 @@ kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--border);border
   .dlg-head, .dlg-body{padding-left:16px;padding-right:16px;}
 }
 .mobile-top{display:none;align-items:center;justify-content:space-between;margin-bottom:14px;font-size:12.5px;}
-.mobile-top a{color:var(--text-dimmer);text-decoration:none;}
+.mobile-top a{color:var(--text-dimmer);text-decoration:none;display:inline-flex;align-items:center;min-height:32px;padding:0 6px;margin-left:-6px;border-radius:6px;}
 .site-stat{color:var(--accent);font-weight:600;white-space:nowrap;}
 .about{margin-top:14px;max-width:880px;}
 .about .about-lede{color:var(--text);font-size:14.5px;line-height:1.6;margin-bottom:12px;}
@@ -577,6 +579,7 @@ kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--border);border
       </a>
     </nav>
     <div class="sidebar-foot" id="sidebarStats"></div>
+    <button class="btn small" type="button" id="installBtn" title="Put Job Center on your home screen or desktop; it opens in its own window and works offline with the last jobs" hidden>📲 Install app</button>
     <a class="back-link" href="/job-center/privacy.html" style="margin:0;">Privacy</a>
   </aside>
 
@@ -692,7 +695,7 @@ kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--border);border
         <button class="btn small" type="button" id="exportJson">Export JSON</button>
         <button class="btn small" type="button" id="exportCsv">Export CSV</button>
         <button class="btn small" type="button" id="importBtn">Import JSON</button>
-        <input type="file" id="importFile" accept="application/json,.json" hidden>
+        <input type="file" id="importFile" accept="application/json,.json" aria-label="Job Center backup file" hidden>
         <span class="error" id="backupMsg" role="status"></span>
       </div>
     </section>
@@ -810,7 +813,7 @@ kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--border);border
             <button class="btn small" type="button" id="cvRemove" hidden>Remove</button>
           </span>
         </div>
-        <input type="file" id="cvFile" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+        <input type="file" id="cvFile" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-label="Your CV file" hidden>
         <div class="cv-fill" id="cvFill" hidden></div>
       </div>
       <div class="panel" id="profilePanel">
@@ -1043,7 +1046,7 @@ async function copyText(text) {
 /* ---------------- navigation (hash routes: back button and links work) ---------------- */
 const PAGE_TITLE = document.title; // the <title> in the head; views only add a (count) in front
 const VIEWS = ['home', 'tracker', 'live', 'generate', 'alerts', 'profile'];
-const ALIASES = { livejobs: 'live', dashboard: 'home', setup: 'profile', settings: 'profile', messages: 'generate' };
+const ALIASES = { livejobs: 'live', jobs: 'live', apply: 'live', dashboard: 'home', setup: 'profile', settings: 'profile', cv: 'profile', messages: 'generate' };
 function route() {
   let v = location.hash.slice(1);
   v = ALIASES[v] || v;
@@ -1854,6 +1857,8 @@ const TOGGLES = { fPk: 'Open to Pakistan', fSenior: 'Hide senior/lead', fEmail: 
 function curState() {
   return { fPk: $('#fPk').checked, fSenior: $('#fSenior').checked, fEmail: $('#fEmail').checked, age: +$('#fAge').value || 0, cat: live.cat || '', q: $('#ljSearch').value.trim().toLowerCase() };
 }
+// The text a search looks through, built once per job (the list is rebuilt on every refresh).
+const hayOf = (j) => j._hay || (j._hay = `${j.title} ${j.company} ${j.location} ${jobCat(j)} ${(j.skills || []).join(' ')} ${(j.tags || []).join(' ')} ${j.summary}`.toLowerCase());
 function jobsFor(st) {
   let list = live.jobs.filter((j) => (live.showHidden ? hiddenJobs.has(j.id) : !hiddenJobs.has(j.id)));
   if (st.fPk) list = list.filter((j) => j.openToPK);
@@ -1861,7 +1866,7 @@ function jobsFor(st) {
   if (st.fSenior) list = list.filter((j) => !SENIOR.test(j.title));
   if (st.fEmail) list = list.filter((j) => j.contacts?.length || foundFor(j)?.emails?.length);
   if (st.cat) list = list.filter((j) => jobCat(j) === st.cat);
-  if (st.q) list = list.filter((j) => `${j.title} ${j.company} ${j.location} ${jobCat(j)} ${(j.skills || []).join(' ')} ${(j.tags || []).join(' ')} ${j.summary}`.toLowerCase().includes(st.q));
+  if (st.q) list = list.filter((j) => hayOf(j).includes(st.q));
   return list;
 }
 // `skip` leaves one filter out (to tell which filter empties the list).
@@ -1886,7 +1891,8 @@ function renderFilterCounts() {
     input.disabled = !input.checked && n === 0;
     input.closest('.toggle').classList.toggle('off', input.disabled);
   }
-  for (const o of $('#fAge').options) { const n = jobsFor({ ...st, age: +o.value }).length; o.textContent = `${AGE[o.value]} (${n})`; o.disabled = n === 0 && +o.value !== st.age; }
+  const noAge = jobsFor({ ...st, age: 0 }), now = trueNow();
+  for (const o of $('#fAge').options) { const a = +o.value; const n = a ? noAge.reduce((c, j) => c + (j.posted >= now - a * DAY), 0) : noAge.length; o.textContent = `${AGE[o.value]} (${n})`; o.disabled = n === 0 && a !== st.age; }
   $('#fAge').closest('.toggle').classList.toggle('on', st.age > 0);
   const base = jobsFor({ ...st, cat: '' });
   const counts = {};
@@ -2078,7 +2084,8 @@ $('#ljList').addEventListener('click', (e) => {
 });
 $('#ljShowHidden').addEventListener('click', () => { live.showHidden = !live.showHidden; live.limit = PAGE; renderLive(); });
 $('#ljMore').addEventListener('click', () => { live.limit += PAGE; renderLive(); });
-$('#ljSearch').addEventListener('input', () => { live.limit = PAGE; renderLive(); });
+let ljSearchT = null;
+$('#ljSearch').addEventListener('input', () => { clearTimeout(ljSearchT); ljSearchT = setTimeout(() => { live.limit = PAGE; renderLive(); }, 150); });
 ['#fPk', '#fAge', '#fSenior', '#fEmail', '#ljSort'].forEach((s) => $(s).addEventListener('change', () => { live.limit = PAGE; savePrefs(); renderLive(); }));
 $('#ljRefresh').addEventListener('click', () => loadLive(true));
 
@@ -2143,6 +2150,12 @@ let swReg = null;
 if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('/job-center/sw.js', { scope: '/job-center/' }).then((r) => { swReg = r; }).catch(() => {});
 }
+// "Install app": the browser offers it once the page qualifies (manifest + service worker);
+// installed, Job Center opens in its own window and shows the last jobs even offline.
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('#installBtn').hidden = false; });
+window.addEventListener('appinstalled', () => { installEvt = null; $('#installBtn').hidden = true; toast('Job Center is installed — open it from your home screen or app list.'); });
+$('#installBtn').addEventListener('click', async () => { if (!installEvt) return; installEvt.prompt(); const r = await installEvt.userChoice.catch(() => null); if (r?.outcome !== 'accepted') return; installEvt = null; $('#installBtn').hidden = true; });
 async function notify(title, body) {
   try {
     if (swReg) { await swReg.showNotification(title, { body, tag: 'job-center' }); return; }

@@ -1,7 +1,50 @@
-// Shows Job Center notifications on browsers that only allow them from a service worker
-// (Android Chrome), and opens the Live Jobs page when one is tapped.
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+// Job Center's service worker: (1) opens the page offline with the last jobs, (2) shows
+// notifications on browsers that only allow them from a service worker (Android Chrome).
+//
+// The page and its files are kept in a cache after the first visit and refreshed from the network
+// whenever it answers; the last /api/jobs and /api/companies replies are kept too, so an offline
+// open still shows the jobs from the last visit (the page says how old they are). Everything
+// else — other APIs, job boards, Google — is never cached.
+const VERSION = 'jc-v1';
+const SHELL = ['/job-center/', '/job-center/privacy.html', '/job-center/manifest.webmanifest', '/job-center/icons/icon-192.png', '/job-center/icons/icon-512.png', '/favicon.svg'];
+const API_CACHED = /^\/api\/(?:jobs|companies)$/;
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).catch(() => {}).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil((async () => {
+    for (const k of await caches.keys()) if (k !== VERSION) await caches.delete(k);
+    await self.clients.claim();
+  })());
+});
+
+// Network first; the cached copy when the network fails (offline, or the server is down).
+async function networkFirst(req, key) {
+  const cache = await caches.open(VERSION);
+  try {
+    const res = await fetch(req);
+    if (res.ok) cache.put(key || req, res.clone()).catch(() => {});
+    return res;
+  } catch (err) {
+    const hit = await cache.match(key || req, { ignoreSearch: !!key });
+    if (hit) return hit;
+    throw err;
+  }
+}
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== location.origin) return;
+  if (req.mode === 'navigate' && url.pathname.startsWith('/job-center/')) {
+    e.respondWith(networkFirst(req, url.pathname === '/job-center/' || url.pathname === '/job-center/index.html' ? '/job-center/' : req).catch(() => caches.match('/job-center/')));
+    return;
+  }
+  if (API_CACHED.test(url.pathname)) { e.respondWith(networkFirst(req, url.pathname)); return; }
+  if (SHELL.includes(url.pathname)) e.respondWith(networkFirst(req));
+});
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
