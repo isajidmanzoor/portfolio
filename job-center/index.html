@@ -458,7 +458,9 @@ details[open] > .profile-sum::after{content:'Close ▴';}
 .g-steps ol{margin:6px 0 4px 18px;display:flex;flex-direction:column;gap:3px;}
 .g-steps a{color:var(--accent);}
 #quickDlg{width:min(720px,calc(100vw - 24px));}
-.qa-watch{font-size:12.5px;margin:6px 0 2px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.qa-watch{font-size:12.5px;margin:6px 0 2px;display:flex;align-items:flex-start;gap:8px;}
+.qa-watch>span:last-child{flex:1;min-width:0;}
+.qa-dot{margin-top:5px;}
 .qa-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 0 var(--accent);animation:qaPulse 2s infinite;flex:none;}
 @keyframes qaPulse{0%{box-shadow:0 0 0 0 rgba(62,232,201,.5)}70%{box-shadow:0 0 0 8px rgba(62,232,201,0)}100%{box-shadow:0 0 0 0 rgba(62,232,201,0)}}
 @media (prefers-reduced-motion:reduce){.qa-dot{animation:none;}}
@@ -3217,7 +3219,7 @@ function renderQuickWatch() {
   if (!w) { el.hidden = true; return; }
   el.hidden = false;
   const secs = Math.max(0, Math.ceil((w.nextAt - Date.now()) / 1000));
-  el.innerHTML = `<span class="qa-dot"></span> Watching the job boards: new jobs with an email join this list by themselves · next check in ${secs}s${w.lastAt ? ` · ${w.added} added since you opened this` : ''}${w.error ? ' · <span class="error">last check failed, trying again</span>' : ''}`;
+  el.innerHTML = `<span class="qa-dot"></span><span>Watching the job boards: new jobs with an email join this list by themselves · next check in ${secs}s${w.lastAt ? ` · ${w.added} added since you opened this` : ''}${w.error ? ' · <span class="error">last check failed, trying again</span>' : ''}</span>`;
 }
 $('#quickDlg').addEventListener('close', quickWatchStop);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && quick.watch && $('#quickDlg').open) quickWatchTick(); });
