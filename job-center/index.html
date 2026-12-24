@@ -277,7 +277,27 @@ details[open] > .profile-sum::after{content:'Close ▴';}
 .profile-form{display:flex;flex-direction:column;gap:12px;margin-top:12px;}
 .profile-form label{display:flex;flex-direction:column;}
 .profile-form .form-row{margin:0;}
-.profile-form input, .profile-form textarea{width:100%;}
+.profile-form input, .profile-form textarea, .profile-form select{width:100%;}
+#profilePanel, #mailSetup{margin-bottom:18px;}
+.pf-suggest{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--text-dim);margin-top:-4px;}
+.pf-suggest button{background:none;border:1px dashed var(--border);color:var(--text-dim);border-radius:12px;padding:3px 9px;font-size:11.5px;cursor:pointer;}
+.pf-suggest button:hover{border-color:var(--accent);color:var(--accent);}
+/* setup checklist (Dashboard and Profile) */
+.setup{margin-bottom:18px;border-color:var(--accent-dim);}
+.setup h2{display:flex;justify-content:space-between;align-items:center;gap:10px;}
+.setup .bar{height:6px;border-radius:3px;background:var(--panel-alt);overflow:hidden;margin:8px 0 12px;}
+.setup .bar span{display:block;height:100%;background:var(--accent);border-radius:3px;}
+.steps{list-style:none;display:flex;flex-direction:column;gap:8px;}
+.steps li{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--border);border-radius:8px;}
+.steps li.done{opacity:.6;}
+.steps .tick{display:inline-flex;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--border);align-items:center;justify-content:center;font-size:11px;flex:none;margin-right:8px;}
+.steps li.done .tick{background:var(--accent);border-color:var(--accent);color:var(--bg);}
+.steps .st{display:flex;align-items:center;min-width:0;flex:1 1 220px;font-size:13px;}
+.steps .st small{display:block;color:var(--text-dim);font-size:11.5px;}
+.prof-line{margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;}
+.lj-mine{font-size:12.5px;color:var(--text-dim);margin:-14px 0 14px;}
+.lj-mine:empty{display:none;}
+.lj-why .mine{color:var(--accent);}
 #quickDlg{width:min(720px,calc(100vw - 24px));}
 .qa-sec{border:1px solid var(--border);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;background:var(--panel-alt);}
 .qa-sec h3{font-size:14px;margin:0;font-family:var(--sans);}
@@ -341,7 +361,7 @@ details[open] > .profile-sum::after{content:'Close ▴';}
 <div class="app">
   <aside class="sidebar">
     <a class="back-link" href="/">← Portfolio</a>
-    <div class="brand">Job Center<br><span class="dim">Sajid Manzoor</span></div>
+    <div class="brand">Job Center<br><span class="dim" id="brandName">by Sajid Manzoor</span></div>
     <nav class="nav" aria-label="Job Center">
       <a href="#home" data-view="home">
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
@@ -363,6 +383,10 @@ details[open] > .profile-sum::after{content:'Close ▴';}
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg>
         <span>Alerts</span>
       </a>
+      <a href="#profile" data-view="profile">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
+        <span>Profile</span><span class="count" id="navSetup" hidden></span>
+      </a>
     </nav>
     <div class="sidebar-foot" id="sidebarStats"></div>
     <a class="back-link" href="/job-center/privacy.html" style="margin:0;">Privacy</a>
@@ -375,6 +399,7 @@ details[open] > .profile-sum::after{content:'Close ▴';}
     <section class="view" id="view-home" hidden>
       <h1 tabindex="-1" id="greeting">Dashboard</h1>
       <p class="sub" id="homeSub">Your job search at a glance.</p>
+      <div class="panel setup" id="homeSetup" hidden></div>
       <div class="dash">
         <div class="panel">
           <h2>Today</h2>
@@ -391,7 +416,7 @@ details[open] > .profile-sum::after{content:'Close ▴';}
         </div>
         <div class="panel">
           <h2>Market pulse</h2>
-          <div id="pulse"><p class="muted">Loading live QA jobs…</p></div>
+          <div id="pulse"><p class="muted">Loading live jobs…</p></div>
         </div>
       </div>
     </section>
@@ -402,10 +427,10 @@ details[open] > .profile-sum::after{content:'Close ▴';}
       <p class="sub">Every job you apply to, in one place. Saved in this browser only — export a backup now and then.</p>
 
       <div class="quick-search">
-        <a class="btn" href="https://www.linkedin.com/jobs/search/?keywords=SQA%20Engineer%20OR%20QA%20Automation&amp;location=Pakistan" target="_blank" rel="noopener">
+        <a class="btn" id="qsLinkedin" href="https://www.linkedin.com/jobs/search/?keywords=SQA%20Engineer%20OR%20QA%20Automation&amp;location=Pakistan" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.98 3.5C4.98 4.88 3.94 6 2.5 6S0 4.88 0 3.5 1.06 1 2.5 1s2.48 1.12 2.48 2.5zM.5 8h4V23h-4V8zm7.5 0h3.8v2.05h.05c.53-1 1.83-2.05 3.77-2.05C19.5 8 21 10.2 21 14.14V23h-4v-8.02c0-1.9-.03-4.35-2.65-4.35-2.65 0-3.05 2.07-3.05 4.21V23h-4V8z"/></svg>LinkedIn ↗</a>
-        <a class="btn" href="https://pk.indeed.com/jobs?q=QA+Automation+Engineer" target="_blank" rel="noopener">Indeed PK ↗</a>
-        <a class="btn" href="https://www.rozee.pk/job/jsearch/q/SQA-Engineer" target="_blank" rel="noopener">Rozee.pk ↗</a>
+        <a class="btn" id="qsIndeed" href="https://pk.indeed.com/jobs?q=QA+Automation+Engineer" target="_blank" rel="noopener">Indeed PK ↗</a>
+        <a class="btn" id="qsRozee" href="https://www.rozee.pk/job/jsearch/q/SQA-Engineer" target="_blank" rel="noopener">Rozee.pk ↗</a>
         <a class="btn" href="#live">Live jobs →</a>
       </div>
 
@@ -465,7 +490,8 @@ details[open] > .profile-sum::after{content:'Close ▴';}
     <!-- LIVE JOBS -->
     <section class="view" id="view-live" hidden>
       <h1 tabindex="-1">Live Jobs</h1>
-      <p class="sub">Jobs of every kind (QA, SEO, development, marketing, design and more) from remote job boards (Himalayas, We Work Remotely, Jobicy, RemoteOK and more) and Pakistani job sites (through Jooble), refreshed every 15 minutes; every job posted in the last 24 hours is kept. Pick a field below to see only its jobs. QA jobs are scored for your profile (Playwright, API testing, about 2 years’ experience, based in Lahore).</p>
+      <p class="sub">Jobs of every kind from remote job boards and Pakistani job sites, refreshed every 15 minutes. <b>1.</b> Pick your field below · <b>2.</b> filter if you like · <b>3.</b> press <b>⚡ Quick apply</b> to apply to all of them.</p>
+      <p class="lj-mine" id="ljMine"></p>
       <div class="toolbar">
         <input type="search" id="ljSearch" placeholder="Search (e.g. seo, react, playwright, lahore)" aria-label="Search jobs">
         <select id="ljSort" aria-label="Sort jobs">
@@ -476,7 +502,7 @@ details[open] > .profile-sum::after{content:'Close ▴';}
         <button class="btn primary" type="button" id="ljQuick" title="Apply to the jobs shown: email the ones that take email, and go through the rest one by one">⚡ Quick apply</button>
       </div>
       <div class="lj-filters">
-        <label class="toggle" title="Only jobs that accept applicants living in Pakistan. Most remote boards limit QA roles to the US or Europe, so this list is shorter and changes more slowly."><input type="checkbox" id="fPk"> Open to Pakistan <b class="cnt" data-cnt="fPk"></b></label>
+        <label class="toggle" title="Only jobs that accept applicants living in Pakistan. Most remote boards limit many roles to the US or Europe, so this list is shorter and changes more slowly."><input type="checkbox" id="fPk"> Open to Pakistan <b class="cnt" data-cnt="fPk"></b></label>
         <label class="toggle age" title="When the job was posted"><span aria-hidden="true">Posted</span><select id="fAge" aria-label="Posted"><option value="0">Any time</option><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option></select></label>
         <label class="toggle"><input type="checkbox" id="fSenior"> Hide senior/lead <b class="cnt" data-cnt="fSenior"></b></label>
         <label class="toggle" title="Jobs whose official post lists an email address"><input type="checkbox" id="fEmail"> Has email <b class="cnt" data-cnt="fEmail"></b></label>
@@ -493,63 +519,7 @@ details[open] > .profile-sum::after{content:'Close ▴';}
     <section class="view" id="view-generate" hidden>
       <h1 tabindex="-1">Tailored Messages</h1>
       <p class="sub">Paste the job description: the message picks up the skills the job asks for that you actually have, and shows the gaps to prepare for.</p>
-      <div class="panel" id="mailSetup" style="margin-bottom:18px;">
-        <h2>Email &amp; CV</h2>
-        <div class="dlg-row" style="justify-content:space-between;">
-          <span id="cvStatus">No CV uploaded yet — add it once and attach it to any email.</span>
-          <span class="dlg-row">
-            <button class="btn small primary" type="button" id="cvUpload">Upload CV</button>
-            <button class="btn small" type="button" id="cvDownload" hidden>Download</button>
-            <button class="btn small" type="button" id="cvRemove" hidden>Remove</button>
-          </span>
-        </div>
-        <input type="file" id="cvFile" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
-        <div class="dlg-row" style="margin-top:12px;justify-content:space-between;">
-          <span id="sendStatus" class="muted">Checking email sending…</span>
-          <span class="dlg-row">
-            <button class="btn small primary" type="button" id="gmailConnect" hidden>Connect Gmail</button>
-            <button class="btn small" type="button" id="gmailDisconnect" hidden>Disconnect</button>
-            <a class="btn small" href="/job-center/privacy.html" id="gmailPrivacy" hidden>Privacy</a>
-          </span>
-          <span class="dlg-row" id="keyRow" hidden>
-            <input type="password" id="mailKey" placeholder="Job Center key" autocomplete="off" aria-label="Job Center key">
-            <button class="btn small" type="button" id="saveKey">Save key</button>
-          </span>
-        </div>
-        <details id="ownerSetup" style="margin-top:10px;font-size:12.5px;color:var(--text-dim);">
-          <summary style="cursor:pointer;color:var(--accent);">Site owner: turn on “Connect Gmail” for everyone (free, once)</summary>
-          <ol style="margin:8px 0 0 18px;display:flex;flex-direction:column;gap:4px;">
-            <li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener" style="color:var(--accent);">Google Cloud</a>: create a project, then APIs &amp; Services → enable the <b>Gmail API</b>.</li>
-            <li>Google Auth Platform → Branding: app name “Job Center”, your email, home page <code>https://sajidthebhatti.vercel.app/job-center/</code> and privacy policy <code>https://sajidthebhatti.vercel.app/job-center/privacy.html</code>. Data access: add the scope <code>…/auth/gmail.send</code>. Audience: External, then <b>Publish app</b>.</li>
-            <li>Clients → Create client → Web application → Authorized JavaScript origins: <code>https://sajidthebhatti.vercel.app</code> → Create, and copy the <b>Client ID</b> (it is public, not a password).</li>
-            <li>Vercel → portfolio → Settings → Environment Variables: <code>GOOGLE_CLIENT_ID</code> = that Client ID, then Redeploy.</li>
-          </ol>
-          <p style="margin-top:6px;">After that every visitor just presses Connect Gmail and allows it in Google’s window; emails go from their own Gmail, with the CV attached. Until Google reviews the app, the window says “Google hasn’t verified this app” (Advanced → Continue), for up to 100 people.</p>
-          <p style="margin-top:6px;">Or, for your own Gmail only: create an app password at <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener" style="color:var(--accent);">myaccount.google.com/apppasswords</a> (needs 2-Step Verification), set <code>GMAIL_USER</code>, <code>GMAIL_APP_PASSWORD</code> and <code>JOBCENTER_KEY</code> in Vercel, redeploy, and type the same <code>JOBCENTER_KEY</code> above once on each device.</p>
-        </details>
-      </div>
-      <details class="panel" id="profilePanel" style="margin-bottom:18px;">
-        <summary class="profile-sum"><h2 style="display:inline;">Your details</h2> <span class="muted" id="profileSum"></span></summary>
-        <form id="profileForm" class="profile-form" novalidate>
-          <p class="muted" style="font-size:12.5px;">Typed once, used in every message and in Quick apply (Live Jobs). Saved in this browser only.</p>
-          <div class="form-row two">
-            <label><span class="field-label">Full name *</span><input id="pf-name" autocomplete="name" required></label>
-            <label><span class="field-label">Email *</span><input id="pf-email" type="email" autocomplete="email" required></label>
-            <label><span class="field-label">Phone / WhatsApp</span><input id="pf-phone" type="tel" autocomplete="tel"></label>
-            <label><span class="field-label">Portfolio</span><input id="pf-portfolio" type="url" placeholder="https://…"></label>
-            <label><span class="field-label">LinkedIn</span><input id="pf-linkedin" type="url" placeholder="https://www.linkedin.com/in/…"></label>
-            <label><span class="field-label">Who you are, in a few words</span><input id="pf-headline" placeholder="an SQA Engineer (manual + automation)"></label>
-          </div>
-          <label><span class="field-label">About you (one sentence, after “I’m <name>,”)</span><textarea id="pf-intro" rows="2" placeholder="an SEO specialist in Lahore with 3 years of experience growing organic traffic for e-commerce brands"></textarea></label>
-          <label><span class="field-label">Your best result (one or two sentences)</span><textarea id="pf-highlight" rows="2"></textarea></label>
-          <label><span class="field-label">More for cover letters (optional)</span><textarea id="pf-more" rows="2"></textarea></label>
-          <div class="dlg-row">
-            <button class="btn primary small" type="submit">Save details</button>
-            <button class="btn small" type="button" id="pf-reset">Reset to Sajid’s details</button>
-            <span class="error" id="pf-msg" role="status"></span>
-          </div>
-        </form>
-      </details>
+      <div class="panel prof-line" id="genProfile"></div>
       <div class="gen-layout">
         <div class="panel">
           <div class="form-row two" style="margin-bottom:12px;">
@@ -590,24 +560,92 @@ details[open] > .profile-sum::after{content:'Close ▴';}
 
       <div class="panel alert-card">
         <h3>Browser notifications</h3>
-        <p id="notifText">Checks Live Jobs every 5 minutes while this page is open in a tab, and notifies you about new good matches (score 60+, respecting the “Open to Pakistan” filter).</p>
+        <p id="notifText">Checks Live Jobs every 5 minutes while this page is open in a tab, and notifies you about new good matches in your field (from your Profile; respects the “Open to Pakistan” filter).</p>
         <div class="form-actions"><button class="btn primary" type="button" id="notifToggle">Turn on notifications</button><span class="error" id="notifMsg" role="status"></span></div>
       </div>
 
       <div class="panel alert-card">
         <h3>LinkedIn</h3>
         <p>Open the search, then switch on “Job alert” at the top of the results.</p>
-        <div class="copy-line"><span id="li-query">SQA Engineer OR QA Automation Engineer — Pakistan / Remote</span><button class="btn small" type="button" data-copy="li-query">Copy</button><a class="btn small" href="https://www.linkedin.com/jobs/search/?keywords=SQA%20Engineer%20OR%20QA%20Automation%20Engineer&amp;location=Pakistan" target="_blank" rel="noopener">Open ↗</a></div>
+        <div class="copy-line"><span id="li-query">SQA Engineer OR QA Automation Engineer — Pakistan / Remote</span><button class="btn small" type="button" data-copy="li-query">Copy</button><a class="btn small" id="alLinkedin" href="https://www.linkedin.com/jobs/search/?keywords=SQA%20Engineer%20OR%20QA%20Automation%20Engineer&amp;location=Pakistan" target="_blank" rel="noopener">Open ↗</a></div>
       </div>
       <div class="panel alert-card">
         <h3>Indeed Pakistan</h3>
         <p>Open the search, then choose “Get new jobs for this search by email”.</p>
-        <div class="copy-line"><span id="in-query">QA Automation Playwright Postman</span><button class="btn small" type="button" data-copy="in-query">Copy</button><a class="btn small" href="https://pk.indeed.com/jobs?q=QA+Automation+Playwright+Postman" target="_blank" rel="noopener">Open ↗</a></div>
+        <div class="copy-line"><span id="in-query">QA Automation Playwright Postman</span><button class="btn small" type="button" data-copy="in-query">Copy</button><a class="btn small" id="alIndeed" href="https://pk.indeed.com/jobs?q=QA+Automation+Playwright+Postman" target="_blank" rel="noopener">Open ↗</a></div>
       </div>
       <div class="panel alert-card">
         <h3>Rozee.pk</h3>
         <p>Create a Job Alert in your profile settings with these keywords.</p>
-        <div class="copy-line"><span id="rz-query">SQA Engineer, QA Automation, Software Tester</span><button class="btn small" type="button" data-copy="rz-query">Copy</button><a class="btn small" href="https://www.rozee.pk/job/jsearch/q/SQA-Engineer" target="_blank" rel="noopener">Open ↗</a></div>
+        <div class="copy-line"><span id="rz-query">SQA Engineer, QA Automation, Software Tester</span><button class="btn small" type="button" data-copy="rz-query">Copy</button><a class="btn small" id="alRozee" href="https://www.rozee.pk/job/jsearch/q/SQA-Engineer" target="_blank" rel="noopener">Open ↗</a></div>
+      </div>
+    </section>
+
+    <!-- PROFILE -->
+    <section class="view" id="view-profile" hidden>
+      <h1 tabindex="-1">Your profile</h1>
+      <p class="sub">Set it up once: every message, cover letter and Quick apply email is written from it. Saved in this browser only — Tracker → Export JSON takes it to another device.</p>
+      <div class="panel setup" id="profileSetup"></div>
+      <div class="panel" id="profilePanel">
+        <h2>1. Your details <span class="muted" id="profileSum" style="font-size:12px;font-weight:400;text-transform:none;letter-spacing:0;font-family:var(--sans);"></span></h2>
+        <form id="profileForm" class="profile-form" novalidate>
+          <div class="form-row two">
+            <label><span class="field-label">Full name *</span><input id="pf-name" autocomplete="name" required></label>
+            <label><span class="field-label">Email *</span><input id="pf-email" type="email" autocomplete="email" required></label>
+            <label><span class="field-label">Phone / WhatsApp</span><input id="pf-phone" type="tel" autocomplete="tel"></label>
+            <label><span class="field-label">Portfolio</span><input id="pf-portfolio" type="url" placeholder="https://…"></label>
+            <label><span class="field-label">LinkedIn</span><input id="pf-linkedin" type="url" placeholder="https://www.linkedin.com/in/…"></label>
+            <label><span class="field-label">Who you are, in a few words</span><input id="pf-headline" placeholder="an SQA Engineer (manual + automation)"></label>
+          </div>
+          <div class="form-row two">
+            <label><span class="field-label">Your field</span><select id="pf-field"><option value="">Choose your field…</option></select></label>
+            <label><span class="field-label">Your skills (comma separated)</span><textarea id="pf-skills" rows="2" placeholder="e.g. SEO, WordPress, Google Analytics"></textarea></label>
+          </div>
+          <div class="pf-suggest" id="pf-suggest"></div>
+          <label><span class="field-label">About you — one sentence that follows “I’m (your name),”</span><textarea id="pf-intro" rows="2" placeholder="an SEO specialist in Lahore with 3 years of experience growing organic traffic for e-commerce brands"></textarea></label>
+          <label><span class="field-label">Your best result (one or two sentences)</span><textarea id="pf-highlight" rows="2"></textarea></label>
+          <label><span class="field-label">More for cover letters (optional)</span><textarea id="pf-more" rows="2"></textarea></label>
+          <div class="dlg-row">
+            <button class="btn primary small" type="submit">Save details</button>
+            <span class="error" id="pf-msg" role="status"></span>
+          </div>
+        </form>
+      </div>
+      <div class="panel" id="mailSetup">
+        <h2>2. Your CV and email sending</h2>
+        <div class="dlg-row" style="justify-content:space-between;">
+          <span id="cvStatus">No CV uploaded yet — add it once and attach it to any email.</span>
+          <span class="dlg-row">
+            <button class="btn small primary" type="button" id="cvUpload">Upload CV</button>
+            <button class="btn small" type="button" id="cvDownload" hidden>Download</button>
+            <button class="btn small" type="button" id="cvRemove" hidden>Remove</button>
+          </span>
+        </div>
+        <input type="file" id="cvFile" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+        <div class="dlg-row" style="margin-top:12px;justify-content:space-between;">
+          <span id="sendStatus" class="muted">Checking email sending…</span>
+          <span class="dlg-row">
+            <button class="btn small primary" type="button" id="gmailConnect" hidden>Connect Gmail</button>
+            <button class="btn small" type="button" id="gmailDisconnect" hidden>Disconnect</button>
+            <a class="btn small" href="/job-center/privacy.html" id="gmailPrivacy" hidden>Privacy</a>
+          </span>
+          <span class="dlg-row" id="keyRow" hidden>
+            <input type="password" id="mailKey" placeholder="Job Center key" autocomplete="off" aria-label="Job Center key">
+            <button class="btn small" type="button" id="saveKey">Save key</button>
+          </span>
+        </div>
+        <details id="ownerSetup" style="margin-top:10px;font-size:12.5px;color:var(--text-dim);">
+          <summary style="cursor:pointer;color:var(--accent);">Site owner: turn on “Connect Gmail” for everyone (free, once)</summary>
+          <ol style="margin:8px 0 0 18px;display:flex;flex-direction:column;gap:4px;">
+            <li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener" style="color:var(--accent);">Google Cloud</a>: create a project, then APIs &amp; Services → enable the <b>Gmail API</b>.</li>
+            <li>Google Auth Platform → Branding: app name “Job Center”, your email, home page <code>https://sajidthebhatti.vercel.app/job-center/</code> and privacy policy <code>https://sajidthebhatti.vercel.app/job-center/privacy.html</code>. Data access: add the scope <code>…/auth/gmail.send</code>. Audience: External, then <b>Publish app</b>.</li>
+            <li>Clients → Create client → Web application → Authorized JavaScript origins: <code>https://sajidthebhatti.vercel.app</code> → Create, and copy the <b>Client ID</b> (it is public, not a password).</li>
+            <li>Vercel → portfolio → Settings → Environment Variables: <code>GOOGLE_CLIENT_ID</code> = that Client ID, then Redeploy.</li>
+          </ol>
+          <p style="margin-top:6px;">After that every visitor just presses Connect Gmail and allows it in Google’s window; emails go from their own Gmail, with the CV attached. Until Google reviews the app, the window says “Google hasn’t verified this app” (Advanced → Continue), for up to 100 people.</p>
+          <p style="margin-top:6px;">Or, for your own Gmail only: create an app password at <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener" style="color:var(--accent);">myaccount.google.com/apppasswords</a> (needs 2-Step Verification), set <code>GMAIL_USER</code>, <code>GMAIL_APP_PASSWORD</code> and <code>JOBCENTER_KEY</code> in Vercel, redeploy, and type the same <code>JOBCENTER_KEY</code> above once on each device.</p>
+          <p style="margin-top:8px;">Sajid: <button class="btn small" type="button" id="pf-reset">Fill in Sajid’s details</button></p>
+        </details>
       </div>
     </section>
   </main>
@@ -712,6 +750,7 @@ details[open] > .profile-sum::after{content:'Close ▴';}
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '');
+const EMAIL_OK = /^[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,24}$/i;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const DAY = 864e5;
 // Local date (YYYY-MM-DD): toISOString() would give yesterday's date before 5 am in Pakistan.
@@ -754,8 +793,8 @@ async function copyText(text) {
 }
 
 /* ---------------- navigation (hash routes: back button and links work) ---------------- */
-const VIEWS = ['home', 'tracker', 'live', 'generate', 'alerts'];
-const ALIASES = { livejobs: 'live', dashboard: 'home' };
+const VIEWS = ['home', 'tracker', 'live', 'generate', 'alerts', 'profile'];
+const ALIASES = { livejobs: 'live', dashboard: 'home', setup: 'profile', settings: 'profile', messages: 'generate' };
 function route() {
   let v = location.hash.slice(1);
   v = ALIASES[v] || v;
@@ -765,6 +804,7 @@ function route() {
   $('#main').scrollTop = 0;
   if (v === 'home') renderHome();
   if (v === 'live') { markLiveSeen(); if (!live.loaded && !live.loading) loadLive(); }
+  if (v === 'profile' || v === 'generate') renderSetup();
   document.title = (v === 'live' && live.unread ? `(${live.unread}) ` : '') + 'Job Center — Sajid Manzoor';
 }
 window.addEventListener('hashchange', () => { route(); $(`#view-${currentView()} h1`)?.focus({ preventScroll: true }); });
@@ -1073,9 +1113,11 @@ function download(name, text, type) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+// The JSON backup carries your profile too, so another device is set up in one step (the CV
+// stays on this device: upload it there once).
 $('#exportJson').addEventListener('click', () => {
-  if (!applications.length) { $('#backupMsg').textContent = 'Nothing to export yet.'; return; }
-  download(`job-applications-${today()}.json`, JSON.stringify(applications, null, 2), 'application/json');
+  if (!applications.length && !profileReady()) { $('#backupMsg').textContent = 'Nothing to export yet.'; return; }
+  download(`job-center-backup-${today()}.json`, JSON.stringify({ app: 'job-center', v: 2, profile: prof, applications }, null, 2), 'application/json');
 });
 $('#exportCsv').addEventListener('click', () => {
   if (!applications.length) { $('#backupMsg').textContent = 'Nothing to export yet.'; return; }
@@ -1089,19 +1131,25 @@ $('#importFile').addEventListener('change', async (e) => {
   e.target.value = '';
   if (!file) return;
   try {
-    const data = JSON.parse(await file.text());
-    if (!Array.isArray(data)) throw new Error('not a list');
+    const raw = JSON.parse(await file.text());
+    const data = Array.isArray(raw) ? raw : Array.isArray(raw?.applications) ? raw.applications : null;
+    if (!data) throw new Error('not a list');
+    const p = raw && !Array.isArray(raw) && raw.profile && typeof raw.profile === 'object' ? raw.profile : null;
+    if (p && p.name && (!profileReady() || confirm(`Also replace your profile with the one in this file (${String(p.name).slice(0, 60)})?`))) {
+      prof = Object.fromEntries(PROFILE_FIELDS.map((k) => [k, String(p[k] ?? '').slice(0, 600)]));
+      store.set(PROFILE_KEY, prof); skillMatchCache.clear(); renderProfileUi(); personalize(); renderSetup();
+    }
     let added = 0;
     for (const a of data) {
       if (a && typeof a === 'object' && addApplication(a).app) added++;
     }
-    $('#backupMsg').textContent = `Imported ${added} application${added === 1 ? '' : 's'}${data.length - added ? `, skipped ${data.length - added} already tracked or invalid` : ''}.`;
+    $('#backupMsg').textContent = `Imported ${added} application${added === 1 ? '' : 's'}${data.length - added ? `, skipped ${data.length - added} already tracked or invalid` : ''}${p ? ' and the profile' : ''}.`;
     refreshAll();
   } catch { $('#backupMsg').textContent = 'That file is not a Job Center JSON export.'; }
 });
 
 /* ---------------- messages ---------------- */
-// Skills a job description may ask for; "have" = on Sajid's profile.
+// Skills a job description may ask for (used for "prepare for" gaps and as patterns for skills on your list).
 const JD_SKILLS = [
   ['Playwright', /\bplaywright\b/i, true], ['Postman', /\bpostman\b/i, true], ['API testing', /\b(?:api|rest(?:ful)?)\b/i, true],
   ['Pytest', /\bpytest\b/i, true], ['Python', /\bpython\b/i, true], ['JavaScript', /\b(?:javascript|js)\b/i, true],
@@ -1118,14 +1166,66 @@ const JD_SKILLS = [
   ['Security testing', /\bsecurity\s+test/i, false], ['Accessibility', /\b(?:accessibility|wcag|a11y)\b/i, false], ['ISTQB', /\bistqb\b/i, false],
 ];
 const listJoin = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
+// "have" = skills the job asks for that are on YOUR skills list (Profile); "gap" = other common
+// skills the job asks for. Nothing is claimed that isn't on your list.
 function analyseJd(text) {
-  const found = JD_SKILLS.filter(([, re]) => re.test(text));
-  return { have: found.filter((s) => s[2]).map((s) => s[0]), gap: found.filter((s) => !s[2]).map((s) => s[0]) };
+  const t = String(text || '');
+  const mine = mySkills();
+  const have = mine.filter((s) => skillRe(s).test(t));
+  const own = new Set(mine.map(lc));
+  const gap = JD_SKILLS.filter(([name, re]) => re.test(t) && !own.has(lc(name)) && !have.some((h) => skillRe(h).test(name))).map((s) => s[0]);
+  return { have, gap };
 }
+const lc = (s) => String(s || '').toLowerCase().trim();
+// A skill as a regex: the same pattern as the job-description list when it's one of those
+// ("API testing" also matches "REST"), else the words themselves, not inside other words.
+const skillReCache = new Map();
+function skillRe(skill) {
+  const k = lc(skill);
+  if (!skillReCache.has(k)) {
+    const known = JD_SKILLS.find(([name]) => lc(name) === k);
+    const words = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*');
+    skillReCache.set(k, known ? known[1] : new RegExp(`(?<![a-z0-9])${words}(?![a-z0-9])`, 'i'));
+  }
+  return skillReCache.get(k);
+}
+const mySkills = () => [...new Set(String(prof.skills || '').split(/[,;\n]+/).map((s) => s.trim()).filter((s) => s.length > 1 && s.length < 40))].slice(0, 30);
 
-/* Your details: typed once (Messages → Your details), used in every message and in Quick apply. */
+// The fields Live Jobs sorts jobs into (set by /api/jobs from the title).
+const FIELD_LIST = ['Admin & Operations', 'AI training & rating', 'Content & Writing', 'Customer Support', 'Data & AI', 'Design', 'Development',
+  'DevOps, Cloud & Security', 'Education', 'Engineering (non-software)', 'Finance & Accounting', 'Healthcare', 'HR & Recruiting', 'Legal',
+  'Marketing', 'Product & Project', 'QA & Testing', 'Sales', 'SEO', 'Other'];
+// Skills to pick from for each field (you can type any others).
+const SKILL_SUGGEST = {
+  'QA & Testing': ['Manual testing', 'Test automation', 'Playwright', 'Selenium', 'Cypress', 'Postman', 'API testing', 'JIRA', 'SQL', 'Python'],
+  SEO: ['SEO', 'Keyword research', 'On-page SEO', 'Technical SEO', 'Link building', 'Google Analytics', 'Search Console', 'Ahrefs', 'SEMrush', 'WordPress'],
+  Development: ['JavaScript', 'TypeScript', 'React', 'Node.js', 'Python', 'PHP', 'Laravel', 'Java', 'SQL', 'Git'],
+  Marketing: ['Digital marketing', 'Social media', 'Facebook Ads', 'Google Ads', 'Email marketing', 'Content marketing', 'Canva', 'Google Analytics', 'Copywriting'],
+  Design: ['Figma', 'Photoshop', 'Illustrator', 'UI design', 'UX', 'Branding', 'Canva', 'Prototyping', 'After Effects'],
+  'Data & AI': ['SQL', 'Python', 'Excel', 'Power BI', 'Tableau', 'Pandas', 'Machine learning', 'Statistics'],
+  Sales: ['B2B sales', 'Lead generation', 'Cold calling', 'Cold email', 'CRM', 'HubSpot', 'Salesforce', 'Negotiation'],
+  'Customer Support': ['Customer service', 'Zendesk', 'Live chat', 'Email support', 'Intercom', 'Troubleshooting'],
+  'Content & Writing': ['Copywriting', 'Blog writing', 'SEO writing', 'Editing', 'Proofreading', 'WordPress', 'Research'],
+  'Product & Project': ['Project management', 'Agile', 'Scrum', 'JIRA', 'Roadmaps', 'Stakeholder management', 'Asana'],
+  'HR & Recruiting': ['Recruiting', 'Sourcing', 'Interviewing', 'Onboarding', 'HRIS', 'Payroll'],
+  'Finance & Accounting': ['Bookkeeping', 'QuickBooks', 'Xero', 'Excel', 'Accounts payable', 'Reconciliation', 'Financial reporting', 'Tax'],
+  'Admin & Operations': ['Virtual assistant', 'Data entry', 'Calendar management', 'Email management', 'Excel', 'Google Workspace'],
+  'DevOps, Cloud & Security': ['AWS', 'Docker', 'Kubernetes', 'Linux', 'CI/CD', 'Terraform', 'Azure'],
+  'AI training & rating': ['Data annotation', 'AI evaluation', 'Writing', 'Research', 'Fact-checking'],
+  Education: ['Teaching', 'Tutoring', 'Curriculum', 'English', 'Online teaching'],
+  Healthcare: ['Patient care', 'Medical billing', 'Medical coding', 'EMR'],
+  Legal: ['Contracts', 'Legal research', 'Compliance', 'Drafting'],
+  'Engineering (non-software)': ['AutoCAD', 'SolidWorks', 'Project management', 'MATLAB'],
+};
+
+/* Your details: typed once (Profile), used in every message and in Quick apply. New visitors start
+   empty, so no email ever goes out under someone else's name. */
 const PROFILE_KEY = 'jc_profile';
-const PROFILE_DEFAULT = {
+const PROFILE_EMPTY = { name: '', email: '', phone: '', portfolio: '', linkedin: '', headline: '', field: '', skills: '', intro: '', highlight: '', more: '' };
+// The site owner's own details, one click away for him (Profile → Site owner).
+const PROFILE_SAJID = {
+  field: 'QA & Testing',
+  skills: 'Manual testing, Test automation, Playwright, Postman, API testing, Pytest, Python, JavaScript, Regression testing, Exploratory testing, Performance testing, JIRA, TestRail, Agile/Scrum, Mobile testing, AI/ML, Banking/Fintech, Blockchain/Web3, Git',
   name: 'Sajid Manzoor',
   email: 'isajidmanzoor@gmail.com',
   phone: '+92 313 6194135',
@@ -1136,8 +1236,10 @@ const PROFILE_DEFAULT = {
   highlight: "In my current role, I cut a regression cycle by roughly a third by rethinking how test cases were prioritized, and I've shipped products with zero critical bugs at launch — the kind of ownership I'd bring to this role.",
   more: "Alongside client QA work, I build full-stack products end to end — an AI product-listing pipeline, an AI health assistant and a multi-tenant SaaS platform — so I bring both a tester's eye and a builder's context to every review.",
 };
-const PROFILE_FIELDS = Object.keys(PROFILE_DEFAULT);
-let prof = { ...PROFILE_DEFAULT, ...store.get(PROFILE_KEY, {}) };
+const PROFILE_FIELDS = Object.keys(PROFILE_EMPTY);
+let prof = { ...PROFILE_EMPTY, ...store.get(PROFILE_KEY, {}) };
+const profileReady = () => !!prof.name && EMAIL_OK.test(prof.email || '');
+const firstName = () => String(prof.name || '').trim().split(/\s+/)[0] || '';
 const bareUrl = (u) => String(u || '').replace(/^https?:\/\//i, '').replace(/\/$/, '');
 const sign = () => ['Best regards,', prof.name, [prof.email, prof.phone].filter(Boolean).join(' | '),
   prof.portfolio ? `Portfolio: ${prof.portfolio}` : '', prof.linkedin ? `LinkedIn: ${prof.linkedin}` : ''].filter(Boolean).join('\n');
@@ -1200,31 +1302,141 @@ ${sign()}`;
 }
 
 function renderProfileUi() {
+  const sel = $('#pf-field');
+  if (sel.options.length < 2) sel.insertAdjacentHTML('beforeend', FIELD_LIST.map((f) => `<option value="${esc(f)}">${esc(f)}</option>`).join(''));
   PROFILE_FIELDS.forEach((k) => { const el = $(`#pf-${k}`); if (el) el.value = prof[k] || ''; });
-  $('#profileSum').textContent = [prof.name, prof.email, prof.phone].filter(Boolean).join(' · ');
+  $('#profileSum').textContent = profileReady() ? `· ${[prof.name, prof.email, prof.phone].filter(Boolean).join(' · ')}` : '';
+  renderSuggest();
 }
+// Skills to add with one click, for the field chosen in the form.
+function renderSuggest() {
+  const field = $('#pf-field').value;
+  const typed = new Set(String($('#pf-skills').value).split(/[,;\n]+/).map(lc).filter(Boolean));
+  const list = (SKILL_SUGGEST[field] || []).filter((s) => !typed.has(lc(s)));
+  $('#pf-suggest').innerHTML = list.length ? `<span>Add:</span>${list.map((s) => `<button type="button" data-skill="${esc(s)}">+ ${esc(s)}</button>`).join('')}` : '';
+}
+$('#pf-field').addEventListener('change', renderSuggest);
+$('#pf-skills').addEventListener('input', renderSuggest);
+$('#pf-suggest').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-skill]');
+  if (!b) return;
+  const input = $('#pf-skills');
+  const cur = input.value.replace(/[\s,;]+$/, '');
+  input.value = cur ? `${cur}, ${b.dataset.skill}` : b.dataset.skill;
+  renderSuggest();
+});
 $('#profileForm').addEventListener('submit', (e) => {
   e.preventDefault();
-  const long = ['intro', 'highlight', 'more'];
+  const long = ['intro', 'highlight', 'more', 'skills'];
   const next = Object.fromEntries(PROFILE_FIELDS.map((k) => [k, ($(`#pf-${k}`).value || '').replace(/\s+/g, ' ').trim().slice(0, long.includes(k) ? 600 : 200)]));
   const msg = $('#pf-msg');
   if (!next.name) { msg.textContent = 'Add your name.'; $('#pf-name').focus(); return; }
   if (!EMAIL_OK.test(next.email)) { msg.textContent = 'Add a valid email address.'; $('#pf-email').focus(); return; }
+  if (!FIELD_LIST.includes(next.field)) next.field = '';
   for (const k of ['portfolio', 'linkedin']) if (next[k] && !safeUrl(next[k])) next[k] = `https://${next[k].replace(/^\/+/, '')}`;
   msg.textContent = '';
+  const fieldChanged = next.field && next.field !== prof.field;
   prof = next;
   store.set(PROFILE_KEY, prof);
-  renderProfileUi();
-  toast('Details saved — new messages and Quick apply use them.');
+  skillMatchCache.clear();
+  // Live Jobs opens on your field.
+  if (fieldChanged) { live.cat = prof.field; live.limit = PAGE; savePrefs(); }
+  renderProfileUi(); personalize();
+  renderSetup(); renderLive(); renderHome();
+  const left = setupSteps().filter((s) => !s.done);
+  toast(left.length ? `Details saved. Next: ${left[0].title.toLowerCase()}.` : 'Details saved — you’re all set. Open Live Jobs and press ⚡ Quick apply.', left.length ? undefined : 'Live Jobs', left.length ? undefined : () => go('live'));
 });
 $('#pf-reset').addEventListener('click', () => {
-  if (!confirm('Replace these details with Sajid’s?')) return;
-  prof = { ...PROFILE_DEFAULT };
-  store.set(PROFILE_KEY, {});
-  renderProfileUi();
-  toast('Details reset.');
+  if (!confirm('Fill the form with Sajid’s details? (Press Save details afterwards.)')) return;
+  Object.entries({ ...PROFILE_EMPTY, ...PROFILE_SAJID }).forEach(([k, v]) => { const el = $(`#pf-${k}`); if (el) el.value = v; });
+  renderSuggest();
+  $('#profilePanel').scrollIntoView({ block: 'start', behavior: 'smooth' });
 });
 renderProfileUi();
+
+/* Getting started: what a new visitor sets up once, shown on the Dashboard and in Profile. */
+const SETUP_HIDE_KEY = 'jc_setup_hidden';
+function setupSteps() {
+  const steps = [
+    { id: 'details', done: profileReady(), title: 'Your name and email', sub: profileReady() ? `${prof.name} · ${prof.email}` : 'Every email and cover letter is signed with them', btn: 'Add details' },
+    { id: 'skills', done: !!prof.field && mySkills().length >= 2, title: 'Your field and skills', sub: prof.field && mySkills().length >= 2 ? `${prof.field} · ${listJoin(mySkills().slice(0, 4))}${mySkills().length > 4 ? ` +${mySkills().length - 4}` : ''}` : 'Live Jobs opens on your field, and messages mention only skills you have', btn: 'Choose' },
+    { id: 'cv', done: !!cv, title: 'Your CV', sub: cv ? cv.name : 'PDF or Word, attached to every application email', btn: 'Upload CV' },
+  ];
+  if (mailCfg.checked && (gmail.clientId || mailCfg.configured)) {
+    const on = gmail.clientId ? !!gmail.email : sendMode() === 'server';
+    steps.push({ id: 'gmail', done: on, title: gmail.clientId ? 'Connect your Gmail' : 'Turn on one-click sending', sub: on ? `Sending from ${sendFrom()}` : 'Then Quick apply sends every email for you, from your own Gmail', btn: gmail.clientId ? 'Connect Gmail' : 'Enter key' });
+  }
+  return steps;
+}
+function setupHtml(where) {
+  const steps = setupSteps(), done = steps.filter((s) => s.done).length;
+  const all = done === steps.length;
+  return `<h2><span>${all ? '✓ You’re set up' : `Get started — ${done} of ${steps.length} done`}</span>${where === 'home' ? `<button class="btn small" type="button" data-setup="hide">${all ? 'Close' : 'Hide'}</button>` : ''}</h2>
+    <div class="bar"><span style="width:${pct(done, steps.length)}%"></span></div>
+    <ol class="steps">${steps.map((s) => `<li class="${s.done ? 'done' : ''}"><span class="st"><span class="tick">${s.done ? '✓' : ''}</span><span>${esc(s.title)}<small>${esc(s.sub)}</small></span></span>
+      <button class="btn small${s.done ? '' : ' primary'}" type="button" data-setup="${s.id}">${s.done ? 'Edit' : esc(s.btn)}</button></li>`).join('')}
+      <li class="${all ? '' : 'done'}"><span class="st"><span class="tick">→</span><span>Apply to jobs<small>${prof.field ? `Live Jobs opens on ${esc(prof.field)}` : 'Pick your field'}, then ⚡ Quick apply emails every job that takes email</small></span></span><a class="btn small${all ? ' primary' : ''}" href="#live">Find jobs</a></li>
+    </ol>`;
+}
+function renderSetup() {
+  const steps = setupSteps(), left = steps.filter((s) => !s.done).length;
+  $('#navSetup').hidden = !left;
+  $('#navSetup').textContent = left;
+  const home = $('#homeSetup');
+  home.hidden = store.get(SETUP_HIDE_KEY, false) === true;
+  if (!home.hidden) home.innerHTML = setupHtml('home');
+  $('#profileSetup').innerHTML = setupHtml('profile');
+  $('#profileSetup').hidden = !left;
+  renderGenProfile();
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-setup]');
+  if (!b) return;
+  const id = b.dataset.setup;
+  const focus = (sel) => { go('profile'); setTimeout(() => { $('#profilePanel').scrollIntoView({ block: 'start', behavior: 'smooth' }); $(sel)?.focus({ preventScroll: true }); }, 80); };
+  if (id === 'hide') { store.set(SETUP_HIDE_KEY, true); renderSetup(); }
+  else if (id === 'details') focus(profileReady() ? '#pf-phone' : (prof.name ? '#pf-email' : '#pf-name'));
+  else if (id === 'skills') focus(prof.field ? '#pf-skills' : '#pf-field');
+  else if (id === 'cv') pickCv();
+  else if (id === 'gmail') { if (gmail.clientId) $('#gmailConnect').click(); else { go('profile'); setTimeout(() => { $('#mailSetup').scrollIntoView({ block: 'start', behavior: 'smooth' }); $('#mailKey')?.focus({ preventScroll: true }); }, 80); } }
+});
+// Messages: which profile the message is written from.
+function renderGenProfile() {
+  const el = $('#genProfile');
+  if (!profileReady()) { el.innerHTML = `<span>Messages are written from your profile — add your name, email and skills first.</span><a class="btn small primary" href="#profile">Set up profile →</a>`; return; }
+  const sk = mySkills();
+  el.innerHTML = `<span>Writing as <b>${esc(prof.name)}</b>${sk.length ? ` · your skills: ${esc(listJoin(sk.slice(0, 5)))}${sk.length > 5 ? ` +${sk.length - 5}` : ''}` : ' · <span class="error">no skills listed yet</span>'} · ${cv ? `CV: ${esc(cv.name)}` : 'no CV yet'}</span><a class="btn small" href="#profile">Edit profile</a>`;
+}
+// Messages, Quick apply and email need a name and an email to sign with.
+function needProfile() {
+  if (profileReady()) return false;
+  toast('Add your name and email first — every message is signed with them.');
+  if ($('#quickDlg').open) $('#quickDlg').close();
+  go('profile');
+  setTimeout(() => $(prof.name ? '#pf-email' : '#pf-name')?.focus(), 80);
+  return true;
+}
+// Names, field and skills where the page used to assume Sajid's QA search.
+function personalize() {
+  $('#brandName').textContent = prof.name ? prof.name : 'by Sajid Manzoor';
+  const q = fieldQuery();
+  const qs = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v)).toString();
+  // Your skills that add to the field's search words ("SEO" is already in "SEO").
+  const extra = mySkills().filter((sk) => !lc(q).includes(lc(sk))).slice(0, 2);
+  const top = extra.join(' ');
+  $('#qsLinkedin').href = $('#alLinkedin').href = `https://www.linkedin.com/jobs/search/?${qs({ keywords: q, location: 'Pakistan' })}`;
+  $('#qsIndeed').href = `https://pk.indeed.com/jobs?${qs({ q })}`;
+  $('#alIndeed').href = `https://pk.indeed.com/jobs?${qs({ q: `${q} ${top}`.trim() })}`;
+  $('#qsRozee').href = $('#alRozee').href = `https://www.rozee.pk/job/jsearch/q/${encodeURIComponent(q.replace(/\s+/g, '-'))}`;
+  $('#li-query').textContent = `${q} — Pakistan / Remote`;
+  $('#in-query').textContent = `${q} ${top}`.trim();
+  $('#rz-query').textContent = [q, ...extra].join(', ');
+}
+// What to search for on other job sites: your field, else your first skill.
+function fieldQuery() {
+  if (prof.field && prof.field !== 'Other') return FIELD_QUERY[prof.field] || prof.field;
+  return mySkills()[0] || 'QA engineer';
+}
 
 let genType = 'email', genApplied = '';
 document.querySelectorAll('.type-chip[data-type]').forEach((chip) => chip.addEventListener('click', () => setGenType(chip.dataset.type)));
@@ -1270,6 +1482,7 @@ $('#resultText').addEventListener('input', updateCounter);
 $('#genBtn').addEventListener('click', () => {
   const company = $('#gen-company').value.trim(), role = $('#gen-role').value.trim();
   $('#genError').textContent = '';
+  if (needProfile()) return;
   if (!company || !role) { $('#genError').textContent = 'Add the company and the role first.'; (company ? $('#gen-role') : $('#gen-company')).focus(); return; }
   const { have } = analyseJd($('#jdInput').value);
   $('#resultText').value = buildMessage(genType, company, role, have, genApplied);
@@ -1335,8 +1548,22 @@ const tracked = (job) => applications.some((a) => (a.link && a.link === job.url)
 // The field a job belongs to (set by /api/jobs from its title; older replies were all QA).
 const QA_CAT = 'QA & Testing';
 const jobCat = (j) => j.category || QA_CAT;
-// The dashboard, "strong match" and alerts are about Sajid's QA job search, so they use QA jobs only.
-const qaJobs = (list = live.jobs) => list.filter((j) => jobCat(j) === QA_CAT);
+// The dashboard, "strong match" and alerts follow YOUR field (Profile); QA until one is chosen.
+const myField = () => (prof.field && prof.field !== 'Other' ? prof.field : QA_CAT);
+const qaJobs = (list = live.jobs) => list.filter((j) => jobCat(j) === myField());
+// Which of your skills a job mentions (title, summary, tags and the skills the feed found).
+const skillMatchCache = new Map();
+function myMatch(j) {
+  if (!skillMatchCache.has(j.id)) {
+    const text = `${j.title} ${j.summary || ''} ${(j.tags || []).join(' ')} ${(j.skills || []).join(' ')}`;
+    skillMatchCache.set(j.id, mySkills().filter((s) => skillRe(s).test(text)));
+  }
+  return skillMatchCache.get(j.id);
+}
+// A strong match: in your field, open to Pakistan, and a high score or several of your skills.
+const strongJob = (j) => jobCat(j) === myField() && j.openToPK && (j.score >= (jobCat(j) === QA_CAT ? 75 : 62) || myMatch(j).length >= 3);
+// "Best match": the feed's score plus your skills.
+const matchKey = (j) => j.score + 6 * Math.min(4, myMatch(j).length);
 
 // All filters as one state, so the page can count what each choice would show before it is made.
 const AGE = { 0: 'Any time', 1: 'Last 24 hours', 7: 'Last 7 days', 14: 'Last 14 days', 30: 'Last 30 days' };
@@ -1362,7 +1589,8 @@ function filteredJobs(skip) {
   if (skip === 'cat') st.cat = '';
   if (skip === 'q') st.q = '';
   const list = jobsFor(st);
-  return $('#ljSort').value === 'new' ? [...list].sort((a, b) => b.posted - a.posted) : list;
+  if ($('#ljSort').value === 'new') return [...list].sort((a, b) => b.posted - a.posted);
+  return mySkills().length ? [...list].sort((a, b) => matchKey(b) - matchKey(a) || b.posted - a.posted) : list;
 }
 // Each filter shows how many jobs it would leave, and the field chips list only fields that
 // have jobs under the other filters, so choosing a filter never lands on an empty page by surprise.
@@ -1455,7 +1683,7 @@ function emptyHelp() {
   if (st.age && st.fPk) {
     const pkAll = live.jobs.filter((j) => j.openToPK && j.posted && !hiddenJobs.has(j.id));
     const newest = Math.max(0, ...pkAll.map((j) => j.posted));
-    if (newest) note = `<p class="empty-note">No job open to Pakistan was posted in the ${esc(AGE[st.age].toLowerCase())} on these boards — the newest one is ${esc(ago(newest))}. Remote boards rarely open QA roles to Pakistan, so these come in slowly.</p>`;
+    if (newest) note = `<p class="empty-note">No job open to Pakistan was posted in the ${esc(AGE[st.age].toLowerCase())} on these boards — the newest one is ${esc(ago(newest))}. Remote boards open fewer roles to Pakistan, so these come in slowly.</p>`;
   }
   const btns = opts.map(([id, label, n]) => `<button class="btn small" type="button" data-unfilter="${esc(id)}">Turn off ${esc(label)} (${n} job${n === 1 ? '' : 's'})</button>`).join(' ');
   return `<div class="empty panel"><p>No jobs match these filters.</p>${note}${btns ? `<div class="empty-actions">${btns}</div>` : '<p>Try Refresh later.</p>'}</div>`;
@@ -1464,6 +1692,9 @@ function emptyHelp() {
 function renderLive() {
   if (!live.loaded) return;
   const d = live.data;
+  $('#ljMine').innerHTML = !prof.field && !mySkills().length
+    ? 'Tip: add your field and skills in <a href="#profile" style="color:var(--accent);">Profile</a> — Live Jobs then opens on your field and puts jobs that need your skills first.'
+    : `Matching against your profile: <b>${esc(prof.field || 'no field')}</b>${mySkills().length ? ` · ${esc(listJoin(mySkills().slice(0, 5)))}${mySkills().length > 5 ? ` +${mySkills().length - 5}` : ''}` : ''} · <a href="#profile" style="color:var(--accent);">edit</a>`;
   const list = filteredJobs();
   renderFilterCounts();
   renderElsewhere();
@@ -1494,8 +1725,9 @@ function renderLive() {
     const cls = j.score >= 75 ? 'hi' : j.score >= 60 ? 'mid' : 'lo';
     const inTracker = tracked(j);
     const pay = money(j.salary, j.salaryText);
+    const mine = myMatch(j);
     return `<article class="lj-card${live.newIds.has(j.id) ? ' is-new' : ''}" data-id="${esc(j.id)}">
-      <div class="score ${cls}" title="${jobCat(j) === QA_CAT ? 'Match score for your QA profile' : 'Fit score: open to Pakistan, remote, level and how recent'}">${j.score}</div>
+      <div class="score ${cls}" title="Fit score: open to Pakistan, remote, level and how recent${jobCat(j) === QA_CAT ? ', plus common QA skills' : ''}">${j.score}</div>
       <div>
         <div class="lj-title">${esc(j.title)} ${live.newIds.has(j.id) ? '<span class="badge new">new</span>' : ''}</div>
         <div class="lj-company">${esc(j.company)} · <span title="${esc(j.location || 'Remote')}">${esc(shortLoc(j.location))}</span></div>
@@ -1508,7 +1740,7 @@ function renderLive() {
         ${j.posted ? `<span class="lj-tag${j.posted >= Date.now() - DAY ? ' fresh' : ''}" title="Posted ${esc(new Date(j.posted).toLocaleString())}">${esc(ago(j.posted))}</span>` : ''}
         <span class="lj-tag">${esc(j.source)}</span>
       </div>
-      <div class="lj-why">Why: ${esc((j.reasons || []).join(' · '))}</div>
+      <div class="lj-why">${mine.length ? `<span class="mine">✓ Your skills: ${esc(mine.slice(0, 5).join(', '))}</span> · ` : ''}Why: ${esc((j.reasons || []).join(' · '))}</div>
       ${j.summary ? `<div class="lj-summary">${esc(j.summary)}</div>` : ''}
       <div class="lj-actions">
         <a class="btn primary small" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">View &amp; apply ↗</a>
@@ -1625,14 +1857,14 @@ async function checkForNewJobs() {
   try {
     const data = await fetchJobs(false);
     const seen = new Set(store.get(SEEN_KEY, []));
-    const good = qaJobs(data.jobs).filter((j) => !seen.has(j.url) && j.score >= 60 && (!$('#fPk').checked || j.openToPK) && !hiddenJobs.has(j.id));
+    const good = qaJobs(data.jobs).filter((j) => !seen.has(j.url) && (j.score >= 60 || myMatch(j).length >= 2) && (!$('#fPk').checked || j.openToPK) && !hiddenJobs.has(j.id));
     if (live.loaded) { live.jobs = data.jobs; live.data = data; data.jobs.filter((j) => !seen.has(j.url)).forEach((j) => live.newIds.add(j.id)); renderLive(); renderHome(); }
     if (currentView() === 'live' && !document.hidden) { markLiveSeen(); return; }
     setUnread(live.loaded ? live.newIds.size : good.length);
     if (good.length) {
       good.forEach((j) => seen.add(j.url));
       store.set(SEEN_KEY, [...seen].slice(-3000));
-      await notify(good.length === 1 ? `New QA job: ${good[0].title}` : `${good.length} new QA jobs match you`,
+      await notify(good.length === 1 ? `New ${myField()} job: ${good[0].title}` : `${good.length} new ${myField()} jobs match you`,
         good.length === 1 ? `${good[0].company} · ${good[0].location || 'Remote'} · match ${good[0].score}` : good.slice(0, 3).map((j) => `${j.title} (${j.score})`).join(', '));
     }
   } catch { /* offline: try again next round */ }
@@ -1653,7 +1885,7 @@ $('#notifToggle').addEventListener('click', async () => {
   if (perm === 'granted') {
     store.set(NOTIF_KEY, true);
     startPolling();
-    await notify('Job alerts are on ✅', 'You will be notified about new QA jobs that match you while this page is open.');
+    await notify('Job alerts are on ✅', `You will be notified about new ${myField()} jobs that match you while this page is open.`);
   }
   refreshNotifUi();
 });
@@ -1662,7 +1894,6 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && cu
 /* ---------------- email applications ---------------- */
 // Emails come only from the official job post (or what the owner types); nothing is guessed.
 const EMAIL_RE = /[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,24}/gi;
-const EMAIL_OK = /^[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,24}$/i;
 const NOT_CONTACT = /^(?:no-?reply|donotreply|do-not-reply|privacy|gdpr|dpo|abuse|security|legal|unsubscribe|press|media|example|test|user|name|email|you|your\.?name|first\.?last|firstname\.lastname)@|@(?:example|test|domain|email|sentry)\.|\.(?:png|jpe?g|gif|svg|webp)$/i;
 const HIRING_INBOX = /(?:^|[._-])(?:hr|careers?|jobs?|recruit\w*|talent|hiring|apply|applications?|cv|resumes?|people|join)(?:[._-]|$)/i;
 function findEmails(text) {
@@ -1711,6 +1942,7 @@ function renderCvUi() {
   $('#mUploadCv').textContent = cv ? 'Change CV' : 'Upload CV';
   // A CV added or changed while Quick apply is open shows up there straight away.
   if ($('#quickDlg').open && !quick.running) renderQuick();
+  renderSetup();
 }
 async function saveCv(file) {
   const ext = (file.name.split('.').pop() || '').toLowerCase();
@@ -1899,6 +2131,7 @@ function renderSendUi() {
   else if (mailCfg.configured) s.innerHTML = `One-click sending is set up (from <b>${esc(mailCfg.from)}</b>). Enter your Job Center key once on this device:`;
   else s.textContent = 'One-click sending is off — emails open in Gmail ready to send, and you attach the CV there.';
   $('#forgetKey')?.addEventListener('click', () => { store.set(KEY_KEY, ''); renderSendUi(); if ($('#mailDlg').open) renderMailActions(); });
+  renderSetup();
 }
 $('#gmailConnect').addEventListener('click', async () => {
   try {
@@ -1946,6 +2179,7 @@ document.querySelectorAll('[data-tpl]').forEach((c) => c.addEventListener('click
 
 function openCompose({ company = '', role = '', contacts = [], skills = [], link = '', appId = '', jd = '', source = '', kind = 'email', subject = '', body = '', applied = '' }) {
   company = String(company).trim(); role = String(role).trim();
+  if (needProfile()) return;
   if (!company || !role) { toast('Add the company and the role first.'); return; }
   const app = appId ? applications.find((a) => a.id === appId) : applications.find((a) => sameJob(a, { company, role, link }));
   const found = [...new Set([...(app?.email ? [app.email] : []), ...contacts, ...findEmails(jd)])].filter((e) => EMAIL_OK.test(e));
@@ -2194,6 +2428,7 @@ function myDetailsText() {
 }
 
 function openQuick() {
+  if (needProfile()) return;
   if (!live.loaded) { toast('Jobs are still loading — try again in a moment.'); return; }
   if (!quick.running) {
     const shown = filteredJobs();
@@ -2390,7 +2625,7 @@ async function sendQuickMail() {
 
 function goToMessages(target) {
   $('#quickDlg').close();
-  location.hash = '#generate';
+  location.hash = '#profile';
   setTimeout(() => {
     const el = $(target);
     if (el?.tagName === 'DETAILS') el.open = true;
@@ -2441,8 +2676,6 @@ $('#qBody').addEventListener('click', async (e) => {
 
 /* ---------------- dashboard ---------------- */
 const GOAL_KEY = 'jc_weekly_goal';
-// Skills on Sajid's profile, named as the live-jobs feed names them.
-const PROFILE = new Set(['Playwright', 'Postman', 'API testing', 'Automation', 'Manual testing', 'Python', 'JavaScript', 'Mobile', 'Performance', 'JIRA', 'AI/ML', 'Banking/Fintech', 'Blockchain']);
 const STAGE = { saved: 0, applied: 1, interview: 2, offer: 3, rejected: 1 };
 const reached = (a, stage) => Math.max(STAGE[a.status], ...a.history.map((h) => STAGE[h.status])) >= STAGE[stage];
 const appliedOn = (a) => a.history.find((h) => h.status === 'applied')?.date || (a.status !== 'saved' ? a.date : null);
@@ -2468,7 +2701,8 @@ function streaks() {
 
 function renderHome() {
   const h = new Date().getHours();
-  $('#greeting').textContent = `${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'}, Sajid`;
+  $('#greeting').textContent = `${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'}${firstName() ? `, ${firstName()}` : ''}`;
+  renderSetup();
   const active = applications.filter((a) => ['applied', 'interview'].includes(a.status)).length;
   $('#homeSub').textContent = `${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} · ${active} active application${active === 1 ? '' : 's'}`;
 
@@ -2479,8 +2713,8 @@ function renderHome() {
   for (const a of applications.filter(needsFollow)) items.push(`<li><span><span class="kind fu">Follow up</span>${esc(a.company)} — no reply for ${daysSince(a.updated || a.date)} days</span><button class="btn small" type="button" data-home="followup" data-id="${esc(a.id)}">Write follow-up</button></li>`);
   for (const a of applications.filter((x) => x.status === 'saved' && daysSince(x.date) >= 3)) items.push(`<li><span><span class="kind jb">Apply</span>${esc(a.company)} — saved ${daysSince(a.date)} days ago</span>${a.link ? `<a class="btn small" href="${esc(a.link)}" target="_blank" rel="noopener">Open job ↗</a>` : `<button class="btn small" type="button" data-home="details" data-id="${esc(a.id)}">Details</button>`}</li>`);
   if (live.loaded) {
-    const strong = qaJobs().filter((j) => live.newIds.has(j.id) && j.score >= 75 && j.openToPK && !hiddenJobs.has(j.id) && !tracked(j));
-    if (strong.length) items.push(`<li><span><span class="kind jb">New</span>${strong.length} strong match${strong.length > 1 ? 'es' : ''} open to Pakistan (score 75+)</span><a class="btn small" href="#live">View</a></li>`);
+    const strong = live.jobs.filter((j) => live.newIds.has(j.id) && strongJob(j) && !hiddenJobs.has(j.id) && !tracked(j));
+    if (strong.length) items.push(`<li><span><span class="kind jb">New</span>${strong.length} strong ${esc(myField())} match${strong.length > 1 ? 'es' : ''} open to Pakistan</span><a class="btn small" href="#live" data-home-field>View</a></li>`);
   }
   $('#todoList').innerHTML = items.length ? items.join('') : `<li><span>All caught up. One more application keeps your streak going.</span><a class="btn small" href="#live">Find jobs</a></li>`;
   const urgent = soon.filter((x) => x.d - Date.now() < 2 * DAY).length + applications.filter(needsFollow).length;
@@ -2526,28 +2760,40 @@ function renderHome() {
     <span>Saved for later <b>${applications.filter((a) => a.status === 'saved').length}</b></span>` : '';
 
   // Market pulse from the live QA jobs.
-  if (!live.loaded) { $('#pulse').innerHTML = `<p class="muted">${live.loading ? 'Loading live QA jobs…' : 'Live jobs are not loaded yet.'}</p>`; return; }
+  const F = myField();
+  if (!live.loaded) { $('#pulse').innerHTML = `<p class="muted">${live.loading ? `Loading live ${esc(F)} jobs…` : 'Live jobs are not loaded yet.'}</p>`; return; }
   const jobs = qaJobs();
+  if (!jobs.length) { $('#pulse').innerHTML = `<p class="muted">No live ${esc(F)} jobs right now.</p>`; return; }
+  // Skills: your own and your field's usual ones, plus (for QA) the testing tools the feed finds —
+  // its QA patterns ("performance", "mobile") mean something else in other fields.
+  const has = (s) => mySkills().some((m) => lc(m) === lc(s) || skillRe(m).test(s));
+  const extra = [...new Set([...mySkills(), ...(SKILL_SUGGEST[F] || [])])];
   const counts = new Map();
-  for (const j of jobs) for (const s of new Set(j.skills || [])) counts.set(s, (counts.get(s) || 0) + 1);
+  for (const j of jobs) {
+    const text = `${j.title} ${j.summary || ''} ${(j.tags || []).join(' ')}`;
+    const found = new Set(F === QA_CAT ? j.skills || [] : []);
+    for (const x of extra) if (skillRe(x).test(text)) found.add(x);
+    for (const s of found) counts.set(s, (counts.get(s) || 0) + 1);
+  }
   const top = [...counts].sort((x, y) => y[1] - x[1]).slice(0, 10);
   const pk = jobs.filter((j) => j.openToPK).length;
   // Salary of jobs a candidate in Pakistan can take (US-only listings would skew it).
   const yearly = jobs.filter((j) => j.openToPK).map((j) => j.salary).filter((s) => s && s.currency === 'USD' && /year|annual/i.test(s.period || 'year')).map((s) => (s.min + s.max) / 2).sort((x, y) => x - y);
   const median = yearly.length >= 3 ? yearly[Math.floor(yearly.length / 2)] : null;
-  const gap = top.find(([s, n]) => !PROFILE.has(s) && pct(n, jobs.length) >= 8);
-  const covered = top.filter(([s]) => PROFILE.has(s)).length;
+  const gap = top.find(([s, n]) => !has(s) && pct(n, jobs.length) >= 8);
+  const covered = top.filter(([s]) => has(s)).length;
   $('#pulse').innerHTML = `
-    <p class="small muted" style="margin-bottom:10px;font-size:12.5px;">Skills asked for across <b>${jobs.length}</b> live QA jobs — you cover <b>${covered}</b> of the top ${top.length}.</p>
-    <div class="bars">${top.map(([s, n]) => `<div class="bar-row"><span class="name ${PROFILE.has(s) ? 'have' : 'gap'}" title="${PROFILE.has(s) ? 'On your profile' : 'Not on your profile yet'}">${esc(s)}</span><div class="fbar ${PROFILE.has(s) ? '' : 'gap'}"><span style="width:${pct(n, jobs.length)}%"></span></div><span class="v" style="font-family:var(--mono);font-size:11.5px;color:var(--text-dim);text-align:right;">${pct(n, jobs.length)}%</span></div>`).join('')}</div>
+    <p class="small muted" style="margin-bottom:10px;font-size:12.5px;">Skills asked for across <b>${jobs.length}</b> live ${esc(F)} jobs — ${mySkills().length ? `you cover <b>${covered}</b> of the top ${top.length}` : '<a href="#profile" style="color:var(--accent);">add your skills</a> to see which you cover'}.</p>
+    <div class="bars">${top.map(([s, n]) => `<div class="bar-row"><span class="name ${has(s) ? 'have' : 'gap'}" title="${has(s) ? 'On your profile' : 'Not on your profile yet'}">${esc(s)}</span><div class="fbar ${has(s) ? '' : 'gap'}"><span style="width:${pct(n, jobs.length)}%"></span></div><span class="v" style="font-family:var(--mono);font-size:11.5px;color:var(--text-dim);text-align:right;">${pct(n, jobs.length)}%</span></div>`).join('')}</div>
     <div class="facts">
       <span>Open to Pakistan <b>${pk}</b> (${pct(pk, jobs.length)}%)</span>
       ${median ? `<span>Median salary, jobs open to Pakistan <b>$${Math.round(median / 1000)}k/yr</b> (${yearly.length} listings)</span>` : ''}
     </div>
-    ${gap ? `<div class="callout">Learn next: <b>${esc(gap[0])}</b> — asked for in ${pct(gap[1], jobs.length)}% of QA jobs right now.</div>` : ''}`;
+    ${gap && mySkills().length ? `<div class="callout">Learn next: <b>${esc(gap[0])}</b> — asked for in ${pct(gap[1], jobs.length)}% of ${esc(F)} jobs right now.</div>` : ''}`;
 }
 
 $('#view-home').addEventListener('click', (e) => {
+  if (e.target.closest('[data-home-field]') && live.cat !== myField()) { live.cat = myField(); live.limit = PAGE; savePrefs(); renderLive(); }
   const btn = e.target.closest('[data-home]');
   const app = btn && applications.find((a) => a.id === btn.dataset.id);
   if (!app) return;
@@ -2586,10 +2832,30 @@ const QBANK = [
   { id: 'b2', q: 'Tell me about a disagreement with a developer over a bug.', hint: 'Stay factual: reproduction steps, evidence and user impact; agree on severity together. The outcome matters more than winning.' },
   { id: 'b3', q: 'Why QA, and why this company?', hint: 'Link their product to your domains (banking, blockchain, AI/ML). Your own line: you like finding the bug nobody else caught, and automation keeps it caught.' },
 ];
+// Any field: common questions, plus one for each of your skills the job asks for.
+const GENERAL_Q = [
+  { id: 'x1', q: 'Tell me about yourself.', hint: 'About two minutes: who you are now, one or two results that fit this role, and why you want this job. End on the role, not your life story.' },
+  { id: 'x2', q: 'Why do you want this role at this company?', hint: 'Name something specific about their product, customers or team, then link it to what you have done and want to do next.' },
+  { id: 'x3', q: 'Tell me about a result you are proud of.', hint: 'STAR: Situation, Task, Action, Result, with a number if you can (time saved, sales, traffic, rating).' },
+  { id: 'x4', q: 'Tell me about a time something went wrong at work.', hint: 'Own your part, show how you fixed it, and what you changed so it does not happen again.' },
+  { id: 'x5', q: 'What are your strengths, and one weakness you are working on?', hint: 'Each strength with a short example; a real but fixable weakness and what you are doing about it.' },
+  { id: 'x6', q: 'How do you handle deadlines and several tasks at once?', hint: 'How you prioritise (impact and urgency), how you keep track (a list or a board), and how you warn people early when something slips.' },
+  { id: 'x7', q: 'What are your salary expectations?', hint: 'Check the range first (job posts, Glassdoor, people in the field). Give a range for the role and say you are flexible for the right fit.' },
+  { id: 'x8', q: 'Do you have any questions for us?', hint: 'Always yes: what success looks like after three months, how the team works, and what the next steps are.' },
+];
+// The QA hints quote Sajid's own projects; other people get the advice without them.
+const SAJID_BIT = /\s*(?:Examples?:(?! SELECT)|Your VeriPark result:|Tie it to|MailFlow:|Your own line:|You ran )[\s\S]*$/;
+const hintFor = (q) => (lc(prof.name) === 'sajid manzoor' ? q.hint : q.hint.replace(SAJID_BIT, ''));
 function prepQuestions(a) {
-  const skills = (a.skills.length ? a.skills : ['Playwright', 'API testing', 'Manual testing']).join(' ');
-  const bySkill = QBANK.filter((q) => q.re && q.re.test(skills)).slice(0, 7);
-  return [...bySkill, ...QBANK.filter((q) => !q.re)];
+  const isQa = /\b(?:qa|sqa|test\w*|quality)\b/i.test(a.role) || (!a.role && myField() === QA_CAT);
+  if (isQa) {
+    const skills = (a.skills.length ? a.skills : mySkills().length ? mySkills() : ['Playwright', 'API testing', 'Manual testing']).join(' ');
+    const bySkill = QBANK.filter((q) => q.re && q.re.test(skills)).slice(0, 7);
+    return [...bySkill, ...QBANK.filter((q) => !q.re)];
+  }
+  const asked = a.skills.length ? mySkills().filter((m) => a.skills.some((s) => lc(s) === lc(m) || skillRe(m).test(s))) : [];
+  const skillQs = (asked.length ? asked : mySkills()).slice(0, 3).map((sk) => ({ id: `sk-${lc(sk).replace(/[^a-z0-9]+/g, '-')}`, q: `How have you used ${sk} in your work? Walk me through one example.`, hint: `Pick one real piece of work: what the goal was, what you did with ${sk}, and the result (a number if you have one).` }));
+  return [...skillQs, ...GENERAL_Q];
 }
 let prepId = null;
 function openPrep(id) {
@@ -2603,7 +2869,7 @@ function openPrep(id) {
   const qs = prepQuestions(a);
   $('#pList').innerHTML = qs.map((q, i) => `<li class="q${a.prep.includes(q.id) ? ' done' : ''}" data-q="${q.id}">
     <label><input type="checkbox" ${a.prep.includes(q.id) ? 'checked' : ''}> <span>${i + 1}. ${esc(q.q)}</span></label>
-    <details><summary>Hint from your experience</summary>${esc(q.hint)}</details>
+    <details><summary>Hint</summary>${esc(hintFor(q))}</details>
   </li>`).join('');
   updatePrepCount(a, qs.length);
   if (!$('#prepDlg').open) $('#prepDlg').showModal();
@@ -2633,6 +2899,7 @@ document.querySelectorAll('[data-copy]').forEach((btn) => btn.addEventListener('
 
 /* ---------------- start ---------------- */
 $('#f-date').value = today();
+personalize();
 loadApplications();
 loadCv();
 checkMail();
