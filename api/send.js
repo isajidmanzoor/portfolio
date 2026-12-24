@@ -63,9 +63,11 @@ export default async function handler(req, res) {
   if (count >= DAILY_LIMIT) return fail(res, 429, `Daily limit of ${DAILY_LIMIT} emails reached — try again tomorrow.`);
 
   const me = process.env.GMAIL_USER;
+  // The name shown as the sender comes from "Your details" in Job Center; the address is always GMAIL_USER.
+  const fromName = String(b.fromName || '').replace(/[\r\n"<>\\]+/g, ' ').trim().slice(0, 60) || 'Sajid Manzoor';
   try {
     const info = await transport().sendMail({
-      from: { name: 'Sajid Manzoor', address: me }, to, replyTo: me,
+      from: { name: fromName, address: me }, to, replyTo: me,
       bcc: b.copyToMe ? me : undefined, subject, text, attachments,
     });
     sentToday.clear();

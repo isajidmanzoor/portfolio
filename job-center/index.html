@@ -268,6 +268,34 @@ dialog::backdrop{background:rgba(5,7,10,.7);}
 .progress{height:6px;border-radius:4px;background:var(--panel-alt);overflow:hidden;}
 .progress span{display:block;height:100%;background:var(--green);transition:width .3s;}
 
+/* ---------- your details + quick apply ---------- */
+.profile-sum{cursor:pointer;list-style:none;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;}
+.profile-sum::-webkit-details-marker{display:none;}
+.profile-sum::after{content:'Edit ▾';margin-left:auto;color:var(--accent);font-size:12px;}
+details[open] > .profile-sum::after{content:'Close ▴';}
+.profile-sum .muted{font-size:12.5px;}
+.profile-form{display:flex;flex-direction:column;gap:12px;margin-top:12px;}
+.profile-form label{display:flex;flex-direction:column;}
+.profile-form .form-row{margin:0;}
+.profile-form input, .profile-form textarea{width:100%;}
+#quickDlg{width:min(720px,calc(100vw - 24px));}
+.qa-sec{border:1px solid var(--border);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;background:var(--panel-alt);}
+.qa-sec h3{font-size:14px;margin:0;font-family:var(--sans);}
+.qa-sec p{font-size:12.5px;color:var(--text-dim);}
+.qa-sec p.qa-warn{color:var(--amber);}
+.qa-prev{white-space:pre-wrap;font-family:var(--sans);font-size:12px;color:var(--text-dim);background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-top:6px;max-height:220px;overflow:auto;}
+.qa-list{list-style:none;display:flex;flex-direction:column;gap:6px;max-height:320px;overflow:auto;}
+.qa-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;font-size:13px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);}
+.qa-row .qa-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;}
+.qa-row .qa-sub{grid-column:1;font-size:11.5px;color:var(--text-dimmer);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.qa-row .qa-st{grid-row:1/3;grid-column:2;font-family:var(--mono);font-size:11px;color:var(--text-dimmer);}
+.qa-row.ok{border-color:rgba(126,224,160,.5);}
+.qa-row.ok .qa-st{color:var(--green);}
+.qa-row.bad .qa-st, .qa-row.bad .qa-sub{color:var(--red);white-space:normal;}
+.qa-row.off{opacity:.5;}
+.qa-row .qa-acts{grid-column:1/3;display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;}
+@media (max-width:560px){ .profile-form .form-row.two{grid-template-columns:1fr;} }
+
 /* ---------- toast ---------- */
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--panel-alt);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:10px 12px 10px 16px;font-size:13px;display:flex;align-items:center;gap:12px;box-shadow:0 10px 30px rgba(0,0,0,.4);z-index:50;max-width:calc(100vw - 32px);}
 
@@ -443,6 +471,7 @@ dialog::backdrop{background:rgba(5,7,10,.7);}
           <option value="new">Newest</option>
         </select>
         <button class="btn" type="button" id="ljRefresh">↻ Refresh</button>
+        <button class="btn primary" type="button" id="ljQuick" title="Apply to the jobs shown: email the ones that take email, and go through the rest one by one">⚡ Quick apply</button>
       </div>
       <div class="lj-filters">
         <label class="toggle" title="Only jobs that accept applicants living in Pakistan. Most remote boards limit QA roles to the US or Europe, so this list is shorter and changes more slowly."><input type="checkbox" id="fPk"> Open to Pakistan <b class="cnt" data-cnt="fPk"></b></label>
@@ -491,6 +520,28 @@ dialog::backdrop{background:rgba(5,7,10,.7);}
           <p style="margin-top:6px;">Until then, emails open in Gmail ready to send — you attach the CV there.</p>
         </details>
       </div>
+      <details class="panel" id="profilePanel" style="margin-bottom:18px;">
+        <summary class="profile-sum"><h2 style="display:inline;">Your details</h2> <span class="muted" id="profileSum"></span></summary>
+        <form id="profileForm" class="profile-form" novalidate>
+          <p class="muted" style="font-size:12.5px;">Typed once, used in every message and in Quick apply (Live Jobs). Saved in this browser only.</p>
+          <div class="form-row two">
+            <label><span class="field-label">Full name *</span><input id="pf-name" autocomplete="name" required></label>
+            <label><span class="field-label">Email *</span><input id="pf-email" type="email" autocomplete="email" required></label>
+            <label><span class="field-label">Phone / WhatsApp</span><input id="pf-phone" type="tel" autocomplete="tel"></label>
+            <label><span class="field-label">Portfolio</span><input id="pf-portfolio" type="url" placeholder="https://…"></label>
+            <label><span class="field-label">LinkedIn</span><input id="pf-linkedin" type="url" placeholder="https://www.linkedin.com/in/…"></label>
+            <label><span class="field-label">Who you are, in a few words</span><input id="pf-headline" placeholder="an SQA Engineer (manual + automation)"></label>
+          </div>
+          <label><span class="field-label">About you (one sentence, after “I’m <name>,”)</span><textarea id="pf-intro" rows="2" placeholder="an SEO specialist in Lahore with 3 years of experience growing organic traffic for e-commerce brands"></textarea></label>
+          <label><span class="field-label">Your best result (one or two sentences)</span><textarea id="pf-highlight" rows="2"></textarea></label>
+          <label><span class="field-label">More for cover letters (optional)</span><textarea id="pf-more" rows="2"></textarea></label>
+          <div class="dlg-row">
+            <button class="btn primary small" type="submit">Save details</button>
+            <button class="btn small" type="button" id="pf-reset">Reset to Sajid’s details</button>
+            <span class="error" id="pf-msg" role="status"></span>
+          </div>
+        </form>
+      </details>
       <div class="gen-layout">
         <div class="panel">
           <div class="form-row two" style="margin-bottom:12px;">
@@ -622,6 +673,14 @@ dialog::backdrop{background:rgba(5,7,10,.7);}
     <div class="dlg-row" id="mActions"></div>
     <p class="muted" id="mNote" style="font-size:12px;"></p>
   </form>
+</dialog>
+
+<dialog id="quickDlg" aria-labelledby="qTitle">
+  <div class="dlg-head">
+    <div><h2 id="qTitle">Quick apply</h2><p id="qSub"></p></div>
+    <button class="icon-btn" type="button" data-close aria-label="Close">✕</button>
+  </div>
+  <div class="dlg-body" id="qBody"></div>
 </dialog>
 
 <dialog id="prepDlg" aria-labelledby="pTitle">
@@ -1056,24 +1115,45 @@ function analyseJd(text) {
   return { have: found.filter((s) => s[2]).map((s) => s[0]), gap: found.filter((s) => !s[2]).map((s) => s[0]) };
 }
 
-const SIGN = 'Best regards,\nSajid Manzoor\nisajidmanzoor@gmail.com | +92 313 6194135\nPortfolio: https://sajidthebhatti.vercel.app';
+/* Your details: typed once (Messages → Your details), used in every message and in Quick apply. */
+const PROFILE_KEY = 'jc_profile';
+const PROFILE_DEFAULT = {
+  name: 'Sajid Manzoor',
+  email: 'isajidmanzoor@gmail.com',
+  phone: '+92 313 6194135',
+  portfolio: 'https://sajidthebhatti.vercel.app',
+  linkedin: '',
+  headline: 'an SQA Engineer (manual + Playwright automation)',
+  intro: 'an SQA Engineer based in Lahore with 2 years of hands-on experience in manual testing, test automation (Playwright), and API testing across banking, blockchain, and AI/ML products',
+  highlight: "In my current role, I cut a regression cycle by roughly a third by rethinking how test cases were prioritized, and I've shipped products with zero critical bugs at launch — the kind of ownership I'd bring to this role.",
+  more: "Alongside client QA work, I build full-stack products end to end — an AI product-listing pipeline, an AI health assistant and a multi-tenant SaaS platform — so I bring both a tester's eye and a builder's context to every review.",
+};
+const PROFILE_FIELDS = Object.keys(PROFILE_DEFAULT);
+let prof = { ...PROFILE_DEFAULT, ...store.get(PROFILE_KEY, {}) };
+const bareUrl = (u) => String(u || '').replace(/^https?:\/\//i, '').replace(/\/$/, '');
+const sign = () => ['Best regards,', prof.name, [prof.email, prof.phone].filter(Boolean).join(' | '),
+  prof.portfolio ? `Portfolio: ${prof.portfolio}` : '', prof.linkedin ? `LinkedIn: ${prof.linkedin}` : ''].filter(Boolean).join('\n');
+const intro = () => `I'm ${prof.name}${prof.intro ? `, ${prof.intro.replace(/[.\s]+$/, '')}` : ''}.`;
 function buildMessage(type, company, role, have, applied) {
   const top = have.slice(0, 3);
   const skillLine = top.length ? ` Your posting asks for ${listJoin(top)} — that is what I work with every day.` : '';
+  const highlight = prof.highlight ? ` ${prof.highlight}` : '';
   if (type === 'linkedin') {
-    const withSkills = `Hi, I'm an SQA Engineer (manual + Playwright automation) and saw the ${role} opening at ${company}.${top.length ? ` I work daily with ${listJoin(top.slice(0, 2))}.` : ''} Would love to connect — my work: sajidthebhatti.vercel.app`;
-    return withSkills.length <= 300 ? withSkills : `Hi, I'm an SQA Engineer (manual + Playwright automation) and saw the ${role} opening at ${company}. Would love to connect — my work: sajidthebhatti.vercel.app`;
+    const who = `Hi, I'm ${prof.headline || prof.name} and saw the ${role} opening at ${company}.`;
+    const work = prof.portfolio ? ` Would love to connect — my work: ${bareUrl(prof.portfolio)}` : ' Would love to connect.';
+    const withSkills = `${who}${top.length ? ` I work daily with ${listJoin(top.slice(0, 2))}.` : ''}${work}`;
+    return withSkills.length <= 300 ? withSkills : `${who}${work}`.slice(0, 300);
   }
   if (type === 'cover') {
     return `Dear Hiring Manager,
 
-I'm Sajid Manzoor, an SQA Engineer based in Lahore with 2 years of experience testing web, SaaS, banking, and AI/ML applications — manual first, automation second.
+${intro()}
 
-I'm writing about the ${role} position at ${company}.${skillLine} In my current role, I rebuilt how test cases were prioritized and cut a regression cycle by roughly a third; on another project, I shipped a legal-ops mobile app with zero critical bugs at launch. Alongside client QA work, I build full-stack products end to end — an AI product-listing pipeline, an AI health assistant and a multi-tenant SaaS platform — so I bring both a tester's eye and a builder's context to every review.
+I'm writing about the ${role} position at ${company}.${skillLine}${highlight}${prof.more ? ` ${prof.more}` : ''}
 
-I'd welcome the chance to talk about how I could contribute to ${company}. My portfolio, with project details, is at sajidthebhatti.vercel.app.
+I'd welcome the chance to talk about how I could contribute to ${company}.${prof.portfolio ? ` My portfolio, with project details, is at ${bareUrl(prof.portfolio)}.` : ''}
 
-${SIGN}`;
+${sign()}`;
   }
   if (type === 'followup') {
     const when = applied ? ` on ${new Date(applied + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}` : ' recently';
@@ -1085,7 +1165,7 @@ I applied for the ${role} position at ${company}${when} and wanted to follow up.
 
 Thank you for your time.
 
-${SIGN}`;
+${sign()}`;
   }
   if (type === 'thanks') {
     return `Subject: Thank you — ${role} interview
@@ -1096,20 +1176,47 @@ Thank you for taking the time to talk with me about the ${role} role at ${compan
 
 If there is anything else I can share — test cases, automation samples or references — I'm happy to send it.
 
-${SIGN}`;
+${sign()}`;
   }
   return `Subject: Application — ${role} at ${company}
 
 Hi,
 
-I'm Sajid Manzoor, an SQA Engineer based in Lahore with 2 years of hands-on experience in manual testing, test automation (Playwright), and API testing across banking, blockchain, and AI/ML products.
+${intro()}
 
-I saw the ${role} opening at ${company} and wanted to reach out directly.${skillLine} In my current role, I cut a regression cycle by roughly a third by rethinking how test cases were prioritized, and I've shipped products with zero critical bugs at launch — the kind of ownership I'd bring to this role.
+I saw the ${role} opening at ${company} and wanted to reach out directly.${skillLine}${highlight}
 
 Happy to share more or jump on a quick call.
 
-${SIGN}`;
+${sign()}`;
 }
+
+function renderProfileUi() {
+  PROFILE_FIELDS.forEach((k) => { const el = $(`#pf-${k}`); if (el) el.value = prof[k] || ''; });
+  $('#profileSum').textContent = [prof.name, prof.email, prof.phone].filter(Boolean).join(' · ');
+}
+$('#profileForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const long = ['intro', 'highlight', 'more'];
+  const next = Object.fromEntries(PROFILE_FIELDS.map((k) => [k, ($(`#pf-${k}`).value || '').replace(/\s+/g, ' ').trim().slice(0, long.includes(k) ? 600 : 200)]));
+  const msg = $('#pf-msg');
+  if (!next.name) { msg.textContent = 'Add your name.'; $('#pf-name').focus(); return; }
+  if (!EMAIL_OK.test(next.email)) { msg.textContent = 'Add a valid email address.'; $('#pf-email').focus(); return; }
+  for (const k of ['portfolio', 'linkedin']) if (next[k] && !safeUrl(next[k])) next[k] = `https://${next[k].replace(/^\/+/, '')}`;
+  msg.textContent = '';
+  prof = next;
+  store.set(PROFILE_KEY, prof);
+  renderProfileUi();
+  toast('Details saved — new messages and Quick apply use them.');
+});
+$('#pf-reset').addEventListener('click', () => {
+  if (!confirm('Replace these details with Sajid’s?')) return;
+  prof = { ...PROFILE_DEFAULT };
+  store.set(PROFILE_KEY, {});
+  renderProfileUi();
+  toast('Details reset.');
+});
+renderProfileUi();
 
 let genType = 'email', genApplied = '';
 document.querySelectorAll('.type-chip[data-type]').forEach((chip) => chip.addEventListener('click', () => setGenType(chip.dataset.type)));
@@ -1144,7 +1251,7 @@ function updateCounter() {
   if (isMail) {
     const text = $('#resultText').value;
     const m = text.match(/^Subject: (.*)\n+/);
-    const subject = m ? m[1] : `${$('#gen-role').value.trim()} — Sajid Manzoor`;
+    const subject = m ? m[1] : `${$('#gen-role').value.trim()} — ${prof.name}`;
     const body = m ? text.slice(m[0].length) : text;
     $('#mailBtn').href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   }
@@ -1594,6 +1701,8 @@ function renderCvUi() {
   $('#mAttach').disabled = !cv;
   if (!cv) $('#mAttach').checked = false;
   $('#mUploadCv').textContent = cv ? 'Change CV' : 'Upload CV';
+  // A CV added or changed while Quick apply is open shows up there straight away.
+  if ($('#quickDlg').open && !quick.running) renderQuick();
 }
 async function saveCv(file) {
   const ext = (file.name.split('.').pop() || '').toLowerCase();
@@ -1681,20 +1790,20 @@ function setTpl(kind) {
   const have = analyseJd(`${(compose.skills || []).join(' ')} ${compose.jd || ''}`).have;
   const full = buildMessage(kind, compose.company, compose.role, have, compose.applied || (app ? appliedOn(app) : '') || '');
   const m = full.match(/^Subject: (.*)\n+/);
-  $('#mSubject').value = m ? m[1] : `${compose.role} — Sajid Manzoor`;
+  $('#mSubject').value = m ? m[1] : `${compose.role} — ${prof.name}`;
   $('#mBody').value = m ? full.slice(m[0].length) : full;
   if ($('#mAttach').checked) toggleCvLine(true);
 }
 // Adds or removes the "CV attached" sentence so the text always matches the attachment.
-function toggleCvLine(on) {
-  const body = $('#mBody');
-  let t = body.value.split(`\n\n${CV_LINE}`).join('').split(CV_LINE).join('');
+function withCvLine(text, on) {
+  let t = text.split(`\n\n${CV_LINE}`).join('').split(CV_LINE).join('');
   if (on) {
     const anchor = t.search(/\n\n(?:Happy to share more|Thank you for your time|If there is anything else|Best regards)/);
     t = anchor > -1 ? `${t.slice(0, anchor)}\n\n${CV_LINE}${t.slice(anchor)}` : `${t}\n\n${CV_LINE}`;
   }
-  body.value = t;
+  return t;
 }
+function toggleCvLine(on) { $('#mBody').value = withCvLine($('#mBody').value, on); }
 $('#mAttach').addEventListener('change', (e) => toggleCvLine(e.target.checked));
 document.querySelectorAll('[data-tpl]').forEach((c) => c.addEventListener('click', () => setTpl(c.dataset.tpl)));
 
@@ -1791,19 +1900,23 @@ function readCompose() {
 
 // After an email the job is in the tracker as Applied, with who was emailed and when.
 function recordEmail(to, via) {
-  let app = compose.appId ? applications.find((a) => a.id === compose.appId) : null;
+  const app = logEmailed({ company: compose.company, role: compose.role, link: compose.link, skills: compose.skills, source: compose.source, appId: compose.appId }, to, via);
+  if (app) compose.appId = app.id;
+}
+function logEmailed({ company, role, link = '', skills = [], source = '', appId = '' }, to, via) {
+  let app = appId ? applications.find((a) => a.id === appId) : null;
   if (!app) {
-    const r = addApplication({ company: compose.company, role: compose.role, status: 'applied', link: compose.link, skills: compose.skills, notes: compose.source ? `From ${compose.source}` : '' });
+    const r = addApplication({ company, role, status: 'applied', link, skills, notes: source ? `From ${source}` : '' });
     app = r.app || r.dup;
   }
-  if (!app) return;
-  compose.appId = app.id;
+  if (!app) return null;
   app.email = to;
   app.emails.push({ to, date: today(), via });
   app.notes = `${app.notes ? `${app.notes}\n` : ''}Emailed ${to} on ${today()} (${via}).`;
   if (app.status === 'saved') setStatus(app, 'applied'); else { saveApplications(); refreshAll(); }
   const c = store.get('jc_mail_count', {});
   store.set('jc_mail_count', { day: today(), n: (c.day === today() ? c.n : 0) + 1 });
+  return app;
 }
 function alreadyEmailed(to) {
   const app = compose.appId ? applications.find((a) => a.id === compose.appId) : null;
@@ -1824,7 +1937,7 @@ $('#mailForm').addEventListener('submit', async (e) => {
   btn.disabled = true; btn.textContent = 'Sending…';
   try {
     const attachment = $('#mAttach').checked && cv ? { name: cv.name, data: await blobToBase64(cv.blob) } : null;
-    const res = await fetch('/api/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: mailKey(), ...msg, copyToMe: $('#mCopy').checked, attachment }) });
+    const res = await fetch('/api/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: mailKey(), ...msg, fromName: prof.name, copyToMe: $('#mCopy').checked, attachment }) });
     const data = await res.json().catch(() => ({ error: `The server answered HTTP ${res.status}.` }));
     if (!res.ok || !data.ok) {
       if (res.status === 401) { store.set(KEY_KEY, ''); renderSendUi(); renderMailActions(); }
@@ -1897,6 +2010,204 @@ $('#emailGenBtn').addEventListener('click', () => {
     subject: m ? m[1] : `Application — ${role} at ${company}`,
     body: m ? text.slice(m[0].length) : text,
   });
+});
+
+/* ---------------- quick apply ---------------- */
+// One click for the jobs shown. Jobs whose post gives an email address get their own email
+// (role, company and matching skills filled in, CV attached), a few seconds apart and within a
+// daily cap so the Gmail account isn't flagged for spam. Jobs that apply on the company's site
+// go in a list to open, apply and tick off: other sites don't let a website fill in their forms.
+const QUICK_DAILY = 25;
+let SEND_GAP_MS = 8000;
+const quick = { mail: [], site: [], skipped: 0, running: false, stop: false, siteShown: 30 };
+const mailsLeftToday = () => { const c = store.get('jc_mail_count', {}); return Math.max(0, QUICK_DAILY - (c.day === today() ? c.n : 0)); };
+const canSend = () => mailCfg.configured && !!mailKey();
+// Addresses a post lists for other things (disability accommodations, payroll, privacy…).
+const NOT_FOR_APPLYING = /accommodat|disabilit|benefit|payroll|billing|invoice|privacy|legal|security|abuse|unsubscribe|no-?reply/i;
+const emailedAddrs = () => new Set(applications.flatMap((a) => [a.email, ...(a.emails || []).map((m) => m.to)]).filter(Boolean).map((e) => e.toLowerCase()));
+const jobHave = (job) => analyseJd(`${(job.skills || []).join(' ')} ${job.summary || ''} ${(job.tags || []).join(' ')}`).have;
+function jobMail(job) {
+  const full = buildMessage('email', job.company || 'your company', job.title, jobHave(job), '');
+  const m = full.match(/^Subject: (.*)\n+/);
+  const text = m ? full.slice(m[0].length) : full;
+  return { subject: m ? m[1] : `${job.title} — ${prof.name}`, text: withCvLine(text, !!cv) };
+}
+function myDetailsText() {
+  const lines = [`Name: ${prof.name}`, `Email: ${prof.email}`];
+  if (prof.phone) lines.push(`Phone: ${prof.phone}`);
+  if (prof.portfolio) lines.push(`Portfolio: ${prof.portfolio}`);
+  if (prof.linkedin) lines.push(`LinkedIn: ${prof.linkedin}`);
+  return [...lines, '', intro(), prof.highlight].filter((l) => l != null).join('\n').trim();
+}
+
+function openQuick() {
+  if (!live.loaded) { toast('Jobs are still loading — try again in a moment.'); return; }
+  if (!quick.running) {
+    const shown = filteredJobs();
+    const used = emailedAddrs();
+    quick.mail = []; quick.site = []; quick.skipped = 0; quick.siteShown = 30;
+    for (const j of shown) {
+      if (tracked(j)) { quick.skipped++; continue; }
+      const to = (j.contacts || []).map((e) => String(e).toLowerCase()).find((e) => EMAIL_OK.test(e) && !NOT_CONTACT.test(e) && !NOT_FOR_APPLYING.test(e.split('@')[0]));
+      if (to && used.has(to)) { quick.skipped++; continue; }
+      if (to) { used.add(to); quick.mail.push({ job: j, to, state: 'ready' }); } else if (safeUrl(j.url)) quick.site.push({ job: j, state: 'ready' });
+    }
+  }
+  renderQuick();
+  if (!$('#quickDlg').open) $('#quickDlg').showModal();
+}
+
+function quickMailHead() {
+  const left = mailsLeftToday();
+  const ready = quick.mail.filter((m) => m.state === 'ready').length;
+  const n = Math.min(ready, left);
+  if (!mailCfg.configured || !mailKey()) {
+    const why = mailCfg.configured ? 'One-click sending is set up, but this device needs your Job Center key once' : 'One-click sending is off';
+    return `<p>${why}, so for now each one opens in Gmail with the address, subject and message filled in${cv ? ' (attach the CV there: Download CV, then drag it in)' : ''}. ${mailCfg.configured ? '' : 'Turn on sending once (free, about 5 minutes) and all of them go with one click, CV attached.'}</p>
+      <div class="dlg-row"><button class="btn small" type="button" data-q="setup">${mailCfg.configured ? 'Enter the key' : 'Turn on one-click sending'}</button>${cv ? '<button class="btn small" type="button" data-q="cvdl">Download CV</button>' : ''}</div>`;
+  }
+  const btn = quick.running
+    ? `<button class="btn small" type="button" data-q="stop"${quick.stop ? ' disabled' : ''}>${quick.stop ? 'Stopping…' : 'Stop'}</button><span class="muted" style="font-size:12px;">Sending — keep this window open.</span>`
+    : n ? `<button class="btn primary" type="button" data-q="send">Send ${n} email${n === 1 ? '' : 's'}${cv ? ' with your CV' : ''}</button>`
+      : `<span class="muted" style="font-size:12.5px;">${ready ? `Today’s ${QUICK_DAILY} are used up — open Quick apply tomorrow for the other ${ready}.` : 'All sent.'}</span>`;
+  return `<p>One click sends each one its own email — role, company and matching skills filled in${cv ? ', CV attached' : ''} — one every ${Math.round(SEND_GAP_MS / 1000)} seconds, from ${esc(mailCfg.from || prof.email)}. Up to ${QUICK_DAILY} a day keeps your Gmail clear of spam flags${left < QUICK_DAILY ? ` (${left} left today)` : ''}.</p>
+    ${cv ? '' : '<p class="qa-warn">No CV yet — upload it first so it goes with every email.</p>'}
+    <div class="dlg-row">${btn}</div>`;
+}
+const STATE_TXT = { ready: '', sending: 'sending…', sent: 'sent ✓', failed: '✕ failed', applied: 'applied ✓', skipped: 'skipped' };
+function mailRow(m, i) {
+  const j = m.job;
+  const manual = !canSend() && m.state !== 'sent';
+  return `<li class="qa-row${m.state === 'sent' ? ' ok' : m.state === 'failed' ? ' bad' : ''}" data-row="m${i}">
+    <span class="qa-t" title="${esc(j.title)}">${esc(j.title)}</span><span class="qa-st">${STATE_TXT[m.state]}</span>
+    <span class="qa-sub">${esc(j.company)} · ${esc(m.to)}${m.error ? ` — ${esc(m.error)}` : ''}</span>
+    ${manual ? `<div class="qa-acts"><button class="btn small primary" type="button" data-q="gmail" data-i="${i}">Open in Gmail ↗</button><button class="btn small" type="button" data-q="sentok" data-i="${i}">Sent ✓</button><a class="btn small" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">Job post ↗</a></div>` : ''}
+  </li>`;
+}
+function siteRow(s, i) {
+  const j = s.job, open = s.state === 'ready';
+  return `<li class="qa-row${s.state === 'applied' ? ' ok' : s.state === 'skipped' ? ' off' : ''}" data-row="s${i}">
+    <span class="qa-t" title="${esc(j.title)}">${esc(j.title)}</span><span class="qa-st">${STATE_TXT[s.state]}</span>
+    <span class="qa-sub">${esc(j.company)} · ${esc(jobCat(j))} · ${esc(j.source)}${j.posted ? ` · ${esc(ago(j.posted))}` : ''}</span>
+    ${open ? `<div class="qa-acts"><a class="btn small primary" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">Open &amp; apply ↗</a><button class="btn small" type="button" data-q="cover" data-i="${i}">Copy cover letter</button><button class="btn small" type="button" data-q="applied" data-i="${i}">Applied ✓</button><button class="btn small" type="button" data-q="skip" data-i="${i}">Skip</button></div>` : ''}
+  </li>`;
+}
+function renderQuick() {
+  const n = quick.mail.length + quick.site.length;
+  $('#qSub').textContent = `${n} job${n === 1 ? '' : 's'} from the list shown${quick.skipped ? ` · ${quick.skipped} left out (already in your tracker, or that address was already emailed)` : ''}`;
+  const who = `<div class="dlg-row" style="justify-content:space-between;font-size:12.5px;">
+    <span>Applying as <b>${esc(prof.name)}</b> · ${esc(prof.email)}${prof.phone ? ` · ${esc(prof.phone)}` : ''} · ${cv ? `CV: <b>${esc(cv.name)}</b>` : '<span class="error">no CV yet</span>'}</span>
+    <span class="dlg-row"><button class="btn small" type="button" data-q="details">Edit details</button><button class="btn small" type="button" data-q="cv">${cv ? 'Change CV' : 'Upload CV'}</button></span></div>`;
+  if (!n) {
+    $('#qBody').innerHTML = `${who}<div class="empty panel"><p>Nothing left to apply to in this list${quick.skipped ? ': every job shown is already in your tracker or was emailed' : ''}. Change the field or filters to see other jobs.</p></div>`;
+    return;
+  }
+  const first = quick.mail.find((m) => m.state === 'ready') || quick.mail[0];
+  const prev = first && jobMail(first.job);
+  // Every email introduces you the same way, so a list that mixes fields needs narrowing first.
+  const fields = new Set(quick.mail.filter((m) => m.state === 'ready').map((m) => jobCat(m.job)));
+  const mixed = fields.size > 1 && !live.cat
+    ? `<p class="qa-warn">These are jobs from ${fields.size} different fields (${esc([...fields].slice(0, 4).join(', '))}${fields.size > 4 ? '…' : ''}), and every email introduces you as ${esc(prof.headline || prof.name)}. Pick your field above Live Jobs first so each email fits the job.</p>` : '';
+  const mailSec = quick.mail.length ? `<section class="qa-sec"><h3>✉ ${quick.mail.length} take applications by email</h3>
+    ${mixed}<div id="qMailHead">${quickMailHead()}</div>
+    <details><summary class="muted" style="cursor:pointer;font-size:12px;">Preview the email to ${esc(first.job.company)}</summary><div class="qa-prev">Subject: ${esc(prev.subject)}\n\n${esc(prev.text)}</div></details>
+    <ul class="qa-list">${quick.mail.map(mailRow).join('')}</ul></section>` : '';
+  const siteSec = quick.site.length ? `<section class="qa-sec"><h3>↗ ${quick.site.length} apply on the company’s site</h3>
+    <p>Job sites don’t let other websites fill in their forms, and most have bot checks, so go through these here: open the job, apply (paste your details), then tick it off — it goes to your tracker as Applied.</p>
+    <div class="dlg-row"><button class="btn small" type="button" data-q="copyme">Copy my details</button></div>
+    <ul class="qa-list">${quick.site.slice(0, quick.siteShown).map(siteRow).join('')}</ul>
+    ${quick.site.length > quick.siteShown ? `<button class="btn small" type="button" data-q="more">Show more (${quick.site.length - quick.siteShown} left)</button>` : ''}</section>` : '';
+  $('#qBody').innerHTML = who + mailSec + siteSec;
+}
+function quickRow(kind, i) {
+  const el = $(`#qBody [data-row="${kind}${i}"]`);
+  if (el) el.outerHTML = kind === 'm' ? mailRow(quick.mail[i], i) : siteRow(quick.site[i], i);
+}
+const quickHead = () => { const h = $('#qMailHead'); if (h) h.innerHTML = quickMailHead(); };
+// Waits between emails, but stops at once on Stop or when the window is closed.
+async function quickPause(ms) {
+  const end = Date.now() + ms;
+  while (Date.now() < end && !quick.stop && $('#quickDlg').open) await new Promise((r) => setTimeout(r, 200));
+}
+
+async function sendQuickMail() {
+  if (quick.running || !canSend()) return;
+  const queue = quick.mail.map((m, i) => [m, i]).filter(([m]) => m.state === 'ready').slice(0, mailsLeftToday());
+  if (!queue.length) return;
+  quick.running = true; quick.stop = false; quickHead();
+  let attachment = null;
+  try { attachment = cv ? { name: cv.name, data: await blobToBase64(cv.blob) } : null; } catch { attachment = null; }
+  let sent = 0, failed = 0;
+  for (let k = 0; k < queue.length; k++) {
+    if (quick.stop || !$('#quickDlg').open) break;
+    const [m, i] = queue[k];
+    m.state = 'sending'; m.error = ''; quickRow('m', i);
+    const msg = jobMail(m.job);
+    try {
+      const res = await fetch('/api/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: mailKey(), to: m.to, subject: msg.subject, text: msg.text, fromName: prof.name, attachment }) });
+      const data = await res.json().catch(() => ({ error: `The server answered HTTP ${res.status}.` }));
+      if (res.ok && data.ok) {
+        m.state = 'sent'; sent++;
+        logEmailed({ company: m.job.company || 'Unknown company', role: m.job.title, link: safeUrl(m.job.url), skills: m.job.skills || [], source: `Live Jobs (${m.job.source}) · Quick apply` }, m.to, attachment ? 'sent with CV' : 'sent');
+      } else {
+        m.state = 'failed'; m.error = data.error || `HTTP ${res.status}`; failed++;
+        // Wrong key, daily limit or sending not set up: the next ones would fail the same way.
+        if (res.status === 401) { store.set(KEY_KEY, ''); renderSendUi(); }
+        if ([401, 429, 503].includes(res.status)) quick.stop = true;
+      }
+    } catch {
+      m.state = 'failed'; m.error = 'No connection — check the internet and try again.'; failed++; quick.stop = true;
+    }
+    quickRow('m', i);
+    if (k < queue.length - 1) await quickPause(SEND_GAP_MS);
+  }
+  quick.running = false; quick.stop = false;
+  quickHead();
+  renderLive();
+  toast(`Quick apply: ${sent} email${sent === 1 ? '' : 's'} sent${failed ? `, ${failed} failed` : ''} — they’re in your tracker as Applied.`);
+}
+
+function goToMessages(target) {
+  $('#quickDlg').close();
+  location.hash = '#generate';
+  setTimeout(() => {
+    const el = $(target);
+    if (el?.tagName === 'DETAILS') el.open = true;
+    if (target === '#mailSetup') { const d = el?.querySelector('details'); if (d && !mailCfg.configured) d.open = true; }
+    el?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, 60);
+}
+
+$('#ljQuick').addEventListener('click', openQuick);
+$('#qBody').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-q]');
+  if (!b) return;
+  const act = b.dataset.q, i = +b.dataset.i;
+  if (act === 'details') goToMessages('#profilePanel');
+  else if (act === 'setup') goToMessages('#mailSetup');
+  else if (act === 'cv') pickCv();
+  else if (act === 'cvdl') $('#cvDownload').click();
+  else if (act === 'send') sendQuickMail();
+  else if (act === 'stop') { quick.stop = true; quickHead(); }
+  else if (act === 'more') { quick.siteShown += 30; renderQuick(); }
+  else if (act === 'copyme') toast((await copyText(myDetailsText())) ? 'Your details are copied — paste them into the application form.' : 'Could not copy — select the text in Messages → Your details.');
+  else if (act === 'cover') {
+    const j = quick.site[i].job;
+    const ok = await copyText(buildMessage('cover', j.company || 'your company', j.title, jobHave(j), ''));
+    toast(ok ? `Cover letter for ${j.company || 'this job'} copied — paste it into the form.` : 'Could not copy the cover letter.');
+  } else if (act === 'applied') {
+    const s = quick.site[i];
+    addApplication({ company: s.job.company || 'Unknown company', role: s.job.title, status: 'applied', link: safeUrl(s.job.url), skills: s.job.skills || [], notes: `Applied on the company site · Quick apply (${s.job.source})` });
+    s.state = 'applied'; quickRow('s', i); renderLive();
+  } else if (act === 'skip') { quick.site[i].state = 'skipped'; quickRow('s', i); }
+  else if (act === 'gmail') {
+    const m = quick.mail[i], msg = jobMail(m.job), enc = encodeURIComponent;
+    window.open(`https://mail.google.com/mail/?view=cm&fs=1&to=${enc(m.to)}&su=${enc(msg.subject)}&body=${enc(msg.text)}`, '_blank', 'noopener');
+  } else if (act === 'sentok') {
+    const m = quick.mail[i];
+    logEmailed({ company: m.job.company || 'Unknown company', role: m.job.title, link: safeUrl(m.job.url), skills: m.job.skills || [], source: `Live Jobs (${m.job.source}) · Quick apply` }, m.to, 'sent from Gmail');
+    m.state = 'sent'; quickRow('m', i); renderLive();
+  }
 });
 
 /* ---------------- dashboard ---------------- */
