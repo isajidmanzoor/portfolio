@@ -2,7 +2,7 @@
 // The free Jooble key allows 100 requests a day. /api/jobs runs on every page load and every
 // 5-minute notification check, and a fresh server instance forgets its memory, so Jooble is
 // asked from this separate endpoint instead: the CDN answers repeat calls for 3 hours, which
-// keeps it to 4–7 requests every 3 hours (under 60 a day) however often the page is opened.
+// keeps it to 2–5 requests every 3 hours (under 40 a day) however often the page is opened.
 
 const UA = 'Mozilla/5.0 (compatible; SajidJobCenter/2.0; +https://sajidthebhatti.vercel.app/job-center/)';
 // The first (broadest) term is also the one used to find which index/location has jobs.
@@ -13,17 +13,20 @@ const CACHE_ERR = 's-maxage=1800';
 
 let memo = { at: 0, body: null, variant: null };   // second guard, per server instance
 
-// Which index and location bring Pakistani jobs is not documented. Seen live: the key is
-// rejected by pk.jooble.org and jooble.org returned no jobs for location "Pakistan". So the
-// first search tries these in order, skipping any that fail, and stops at the first that
-// returns jobs; the other searches then use that one.
+// Jooble API keys belong to one country's site. Seen live: a key from jooble.org (the US
+// site) is rejected by pk.jooble.org, and jooble.org has no Pakistani jobs — its "Lahore" is
+// Lahore, Virginia. So Pakistani jobs need a key from pk.jooble.org/api/about. The Pakistan
+// index is tried first; jooble.org is a fallback in case a key works there with Pakistani
+// results. Only jobs whose location is in Pakistan (or remote) are kept, whatever the index.
 const VARIANTS = [
   { host: 'pk.jooble.org', location: 'Pakistan' },
-  { host: 'jooble.org', location: 'Lahore' },
-  { host: 'jooble.org', location: 'Karachi' },
-  { host: 'jooble.org', location: 'Islamabad' },
   { host: 'jooble.org', location: 'Pakistan' },
 ];
+const IN_PK = /\b(?:pakistan|lahore|karachi|islamabad|rawalpindi|faisalabad|multan|peshawar|quetta|sialkot|gujranwala|hyderabad|punjab|sindh|khyber|balochistan|remote)\b/i;
+// "Lahore, VA", "Hyderabad, India": a Pakistani city name followed by another state or country.
+const NOT_PK_STATE = /,\s*(?!PK\b)[A-Z]{2}\b/;   // US-style state code, case-sensitive
+const NOT_PK = /,\s*(?:india|telangana|virginia|usa|united states)\b/i;
+const inPakistan = (j) => { const l = j.location || ''; return IN_PK.test(l) && !NOT_PK_STATE.test(l) && !NOT_PK.test(l); };
 
 async function search(key, keywords, v) {
   const body = { keywords, page: '1' };
@@ -37,7 +40,7 @@ async function search(key, keywords, v) {
   if (r.status === 401 || r.status === 403) throw new Error('API key rejected');
   if (r.status === 429) throw new Error('daily request limit reached');
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return (await r.json()).jobs || [];
+  return ((await r.json()).jobs || []).filter(inPakistan);
 }
 
 export default async function handler(req, res) {
@@ -77,8 +80,10 @@ export default async function handler(req, res) {
     return res.status(200).json({ error: tried[tried.length - 1]?.split(': ').pop() || 'Jooble unavailable', tried, jobs: [] });
   }
   if (!first.length) {
-    // No index had jobs: keep this for the full 3 hours too, or the probing alone would use the quota.
-    const body = { updated: Date.now(), requests, tried, jobs: [] };
+    // No index had Pakistani jobs: keep this for the full 3 hours too, or probing would use the quota.
+    // When the Pakistan site rejects the key, say what to do about it.
+    const pkRejected = tried.some((t) => t.startsWith('pk.jooble.org') && /rejected/.test(t));
+    const body = { updated: Date.now(), requests, tried, jobs: [], ...(pkRejected ? { error: 'key is not for Pakistan: get one at pk.jooble.org/api/about' } : {}) };
     memo = { at: Date.now(), body, variant: null };
     res.setHeader('Cache-Control', CACHE_OK);
     return res.status(200).json(body);

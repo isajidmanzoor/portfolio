@@ -1240,7 +1240,7 @@ function renderLive() {
   // Per board: listings scanned → QA jobs kept → of those, open to Pakistan. A board that needs an
   // API key before it can be used says so instead of looking broken.
   $('#ljSources').innerHTML = d.sources.map((s) => {
-    if (s.setup) return `<span class="src setup" title="${esc(`${s.name} is not set up yet: it ${s.error}. Get a free key at jooble.org/api/about and add it in Vercel → Settings → Environment Variables.`)}">⚙ ${esc(s.name)} · needs key</span>`;
+    if (s.setup) return `<span class="src setup" title="${esc(`${s.name} is not set up yet (${s.error}). Get a free key for Pakistan at pk.jooble.org/api/about and put it in Vercel → Settings → Environment Variables as JOOBLE_API_KEY.`)}">⚙ ${esc(s.name)} · needs PK key</span>`;
     const qa = live.jobs.filter((j) => j.source === s.name), pk = qa.filter((j) => j.openToPK).length;
     return `<span class="src ${s.ok ? 'ok' : 'down'}" title="${esc(s.ok ? `${s.count} listings scanned · ${qa.length} QA jobs · ${pk} open to Pakistan` : `Unavailable: ${s.error}`)}">${s.ok ? '✓' : '✕'} ${esc(s.name)}${s.ok ? ` ${qa.length} QA${$('#fPk').checked ? ` · ${pk} PK` : ''}` : ''}</span>`;
   }).join('');

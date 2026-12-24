@@ -206,7 +206,8 @@ async function jooble(ctx) {
   const r = await fetch(`${ctx.origin}/api/jooble`, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
   const data = await r.json().catch(() => null);
   if (!data) throw new Error(`HTTP ${r.status}`);
-  if (data.setup) { const e = new Error(data.error); e.setup = true; throw e; }
+  // No key, or a key from another country's Jooble site: shown as "needs key", not as broken.
+  if (data.setup || /pk\.jooble\.org/.test(data.error || '')) { const e = new Error(data.error); e.setup = true; throw e; }
   if (data.error) throw new Error(data.error);
   const jobs = (data.jobs || []).map((x) => {
     const loc = strip(x.location) || 'Pakistan';
