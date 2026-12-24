@@ -133,6 +133,55 @@ nav.top .menu a:hover::after{width:100%;}
 .scroll-cue{position:absolute;bottom:36px;left:0;font-family:var(--mono);font-size:10px;color:var(--text-dimmer);letter-spacing:.1em;text-transform:uppercase;display:flex;align-items:center;gap:10px;animation:bob 2s ease-in-out infinite;}
 @keyframes bob{0%,100%{transform:translateY(0);}50%{transform:translateY(6px);}}
 
+/* ---------- Job Center: hero button ---------- */
+.btn.jc{color:var(--text);background:rgba(9,18,14,0.9);font-weight:600;box-shadow:0 0 24px rgba(62,232,201,0.28);isolation:isolate;}
+.btn.jc::before{content:'';position:absolute;inset:-1px;border-radius:9px;padding:1.5px;background:linear-gradient(90deg,var(--cyan),var(--amber),var(--emerald),var(--cyan));background-size:300% 100%;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:jcBorder 4s linear infinite;pointer-events:none;}
+@keyframes jcBorder{to{background-position:300% 0;}}
+.btn.jc:hover{color:var(--cyan);box-shadow:0 0 32px rgba(62,232,201,0.45);}
+.btn.jc .live,.jc-dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);animation:availPulse 1.6s ease-in-out infinite;flex-shrink:0;}
+.btn.jc .free{font-size:9.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#1a1405;background:var(--amber);border-radius:4px;padding:2px 6px;line-height:1.4;}
+nav.top .menu a.jc-link{color:var(--amber);display:inline-flex;align-items:center;gap:7px;}
+nav.top .menu a.jc-link .jc-dot{width:6px;height:6px;}
+
+/* ---------- Job Center: spotlight section ---------- */
+.jc-spot{position:relative;scroll-margin-top:110px;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:44px;align-items:center;padding:46px 46px 44px;border-radius:22px;
+  background:linear-gradient(140deg,rgba(20,36,29,0.88),rgba(8,15,12,0.9));box-shadow:0 34px 90px -46px rgba(62,232,201,0.55);backdrop-filter:blur(16px);overflow:hidden;}
+.jc-spot::before{content:'';position:absolute;inset:0;border-radius:22px;padding:1px;background:linear-gradient(120deg,var(--cyan),rgba(255,217,138,0.9),var(--emerald),var(--cyan));background-size:300% 100%;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:.75;animation:jcBorder 9s linear infinite;pointer-events:none;}
+.jc-spot .jc-glow{position:absolute;width:460px;height:460px;right:-140px;top:-180px;border-radius:50%;background:radial-gradient(circle,rgba(255,217,138,0.16),transparent 65%);pointer-events:none;}
+.jc-main,.jc-feed{position:relative;min-width:0;}
+.jc-tag{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--amber);display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:20px;border:1px solid rgba(255,217,138,0.4);background:rgba(255,217,138,0.08);margin-bottom:18px;}
+.jc-spot h2{font-family:var(--display);font-weight:700;font-size:clamp(38px,5.4vw,64px);line-height:1;margin-bottom:16px;
+  background:linear-gradient(100deg,var(--cyan) 0%,var(--amber) 40%,var(--emerald) 70%,var(--cyan) 100%);background-size:300% auto;-webkit-background-clip:text;background-clip:text;color:transparent;animation:gradientMove 10s linear infinite;}
+.jc-lede{font-size:16px;color:var(--text-dim);max-width:540px;margin-bottom:20px;}
+.jc-live{display:inline-flex;align-items:center;gap:9px;font-family:var(--mono);font-size:12px;color:var(--text);padding:8px 14px;border-radius:9px;background:rgba(126,240,176,0.08);border:1px solid rgba(126,240,176,0.28);margin-bottom:26px;font-variant-numeric:tabular-nums;}
+.jc-feats{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:14px 22px;margin-bottom:30px;}
+.jc-feats li{padding-left:14px;border-left:2px solid var(--c1);}
+.jc-feats li:nth-child(1){--c1:var(--cyan);} .jc-feats li:nth-child(2){--c1:var(--amber);} .jc-feats li:nth-child(3){--c1:var(--emerald);} .jc-feats li:nth-child(4){--c1:var(--teal);}
+.jc-feats b{display:block;font-family:var(--display);font-weight:700;font-size:17px;color:var(--text);margin-bottom:2px;}
+.jc-feats span{font-size:13px;color:var(--text-dim);line-height:1.5;}
+.jc-cta{display:flex;flex-wrap:wrap;align-items:center;gap:14px 18px;}
+.jc-note{font-family:var(--mono);font-size:11px;color:var(--text-dimmer);}
+.jc-feed{display:block;border-radius:16px;background:rgba(4,9,7,0.72);border:1px solid var(--card-border);padding:18px 18px 16px;transition:border-color .25s,transform .25s,box-shadow .25s;}
+.jc-feed:hover{border-color:rgba(62,232,201,0.55);transform:translateY(-3px);box-shadow:0 18px 40px -22px rgba(62,232,201,0.5);}
+.jc-feed-head{display:flex;align-items:center;gap:9px;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-dim);margin-bottom:14px;}
+.jc-feed-head .jc-upd{margin-left:auto;text-transform:none;letter-spacing:0;color:var(--text-dimmer);font-size:10.5px;}
+.jc-list{list-style:none;display:flex;flex-direction:column;gap:9px;}
+.jc-list li{padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.06);min-width:0;}
+.jc-list li.fresh{animation:jcIn .6s cubic-bezier(.2,.7,.2,1);}
+@keyframes jcIn{from{opacity:0;transform:translateY(-6px);}to{opacity:1;transform:none;}}
+.jc-list .t{font-size:13.5px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.jc-list .m{font-family:var(--mono);font-size:10.5px;color:var(--text-dimmer);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;}
+.jc-list .m b{color:var(--green);font-weight:500;}
+.jc-list li.sk{height:54px;background:linear-gradient(90deg,rgba(255,255,255,0.03),rgba(255,255,255,0.07),rgba(255,255,255,0.03));background-size:200% 100%;animation:jcSk 1.4s linear infinite;}
+@keyframes jcSk{to{background-position:-200% 0;}}
+.jc-feed-foot{font-family:var(--mono);font-size:12px;color:var(--cyan);margin-top:14px;}
+.jc-spot.no-feed .jc-list,.jc-spot.no-feed .jc-upd{display:none;}
+.jc-spot .jc-off{display:none;font-size:13.5px;color:var(--text-dim);}
+.jc-spot.no-feed .jc-off{display:block;}
+@media (max-width:900px){ .jc-spot{grid-template-columns:minmax(0,1fr);gap:30px;padding:34px 26px;} }
+@media (max-width:560px){ .jc-spot{padding:28px 18px;border-radius:18px;} .jc-spot::before{border-radius:18px;} .jc-feats{grid-template-columns:1fr;} .jc-live{font-size:11.5px;} }
+
 /* ---------- stats strip ---------- */
 .stats-strip{padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--card-border);border:1px solid var(--card-border);border-radius:16px;overflow:hidden;margin:60px 0;}
 .stat-cell{position:relative;padding:30px 24px 26px;background:rgba(10,16,13,0.75);backdrop-filter:blur(14px);text-align:left;overflow:hidden;transition:background .3s,transform .3s;}
@@ -283,6 +332,7 @@ footer{padding:36px 40px 60px;display:flex;justify-content:space-between;font-fa
   <a class="mark" href="#hero">S. Manzoor</a>
   <button class="nav-toggle" id="navToggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="navMenu">≡</button>
   <div class="menu" id="navMenu">
+    <a href="#job-center" class="jc-link"><span class="jc-dot"></span>Job Center</a>
     <a href="#experience">Experience</a>
     <a href="#projects">Projects</a>
     <a href="#coverage">Skills</a>
@@ -303,7 +353,7 @@ footer{padding:36px 40px 60px;display:flex;justify-content:space-between;font-fa
       <a class="btn ghost" href="https://wa.me/923136194135" target="_blank" rel="noopener" data-magnet>WhatsApp ↗</a>
       <a class="btn ghost" href="https://github.com/isajidmanzoor" target="_blank" rel="noopener" data-magnet>GitHub ↗</a>
       <a class="btn ghost" href="https://linkedin.com/in/aitester" target="_blank" rel="noopener" data-magnet>LinkedIn ↗</a>
-      <a class="btn ghost" href="/job-center/" data-magnet>Job Center →</a>
+      <a class="btn jc" href="/job-center/" data-magnet><span class="live" aria-hidden="true"></span>Job Center <span class="free">Free tool</span> →</a>
     </div>
     <div class="scroll-cue">↓ scroll</div>
   </section>
@@ -330,6 +380,34 @@ footer{padding:36px 40px 60px;display:flex;justify-content:space-between;font-fa
       <div class="bar"><div class="bar-fill" data-bar="100"></div></div>
     </div>
   </div>
+
+  <section id="job-center" class="jc-spot reveal" aria-labelledby="jcTitle">
+    <div class="jc-glow" aria-hidden="true"></div>
+    <div class="jc-main">
+      <span class="jc-tag">★ Featured · A free tool I built</span>
+      <h2 id="jcTitle">Job Center</h2>
+      <p class="jc-lede">Job hunting, done for you. New jobs from around the world show up by themselves, the hiring email is found on each company’s own website, and one click sends your CV to every job that takes email — from your own Gmail.</p>
+      <div class="jc-live"><span class="jc-dot" aria-hidden="true"></span><span id="jcLiveText">Live — new jobs appear by themselves</span></div>
+      <ul class="jc-feats">
+        <li><b>Live jobs</b><span>14 job boards and 40 company career pages, refreshed as you watch.</span></li>
+        <li><b>Hiring emails found</b><span>careers@ and hr@ addresses read from the company’s own website, never guessed.</span></li>
+        <li><b>Quick apply</b><span>Your CV and a message written for each job, sent from your Gmail.</span></li>
+        <li><b>Paste LinkedIn posts</b><span>Copy posts from your feed; the roles and emails come out in one list.</span></li>
+      </ul>
+      <div class="jc-cta">
+        <a class="btn primary" href="/job-center/" data-magnet>Open Job Center →</a>
+        <span class="jc-note">Free · no sign-up · works on your phone</span>
+      </div>
+    </div>
+    <a class="jc-feed" href="/job-center/#live" aria-label="Newest jobs — see them all in Job Center">
+      <div class="jc-feed-head"><span class="jc-dot" aria-hidden="true"></span>Newest jobs<span class="jc-upd" id="jcUpd"></span></div>
+      <ol class="jc-list" id="jcList" aria-live="polite">
+        <li class="sk"></li><li class="sk"></li><li class="sk"></li><li class="sk"></li><li class="sk"></li>
+      </ol>
+      <p class="jc-off">Hundreds of jobs are posted every day — open Job Center to see the newest ones.</p>
+      <div class="jc-feed-foot">See every job in Job Center →</div>
+    </a>
+  </section>
 
   <section id="experience">
     <div class="sec-head reveal">
@@ -749,6 +827,61 @@ function drawParticles(){
 }
 if (!reducedMotion) drawParticles();
 else { particles.forEach(p=>{ ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fillStyle=`rgba(${p.c},0.4)`; ctx.fill(); }); }
+
+/* ---- Job Center spotlight: the newest jobs, live from /api/latest ---- */
+(() => {
+  const sec = document.getElementById('job-center');
+  if (!sec || !window.fetch) return;
+  const list = document.getElementById('jcList'), liveText = document.getElementById('jcLiveText'), upd = document.getElementById('jcUpd');
+  let data = null, skew = 0, shown = new Set(), loadedAt = 0;
+  // The CDN's Date header (plus Age) is the real time, so "posted 3 min ago" is right on a device whose clock is off.
+  const now = () => Date.now() + skew;
+  const ago = (t) => {
+    const m = Math.floor(Math.max(0, now() - t) / 60000);
+    if (m < 1) return 'just now';
+    if (m < 60) return m + ' min ago';
+    const h = Math.floor(m / 60);
+    return h < 24 ? h + ' h ago' : Math.floor(h / 24) + ' d ago';
+  };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  function render() {
+    if (!data) return;
+    const jobs = data.jobs.slice().sort((a, b) => b.posted - a.posted).slice(0, 5);
+    liveText.textContent = data.jobs.length + ' new jobs in the last ' + data.windowHours + ' hours · newest posted ' + ago(data.newest);
+    list.replaceChildren(...jobs.map((j) => {
+      const li = el('li', shown.size && !shown.has(j.id) ? 'fresh' : '');
+      li.append(el('div', 't', j.title));
+      const m = el('div', 'm');
+      m.append(el('b', '', ago(j.posted)), document.createTextNode(' · ' + [j.company, j.category].filter(Boolean).join(' · ')));
+      li.append(m);
+      return li;
+    }));
+    shown = new Set(jobs.map((j) => j.id));
+    const s = Math.round((Date.now() - loadedAt) / 1000);
+    upd.textContent = s < 10 ? 'updated just now' : 'updated ' + (s < 60 ? s + 's' : Math.floor(s / 60) + ' min') + ' ago';
+  }
+  async function load() {
+    try {
+      const res = await fetch('/api/latest', { headers: { Accept: 'application/json' } });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const date = Date.parse(res.headers.get('date') || '');
+      if (date) { const k = date + (Number(res.headers.get('age')) || 0) * 1000 - Date.now(); skew = Math.abs(k) > 5000 ? k : 0; }
+      const d = await res.json();
+      if (!Array.isArray(d.jobs) || !d.jobs.length) throw new Error('no jobs');
+      data = d; loadedAt = Date.now();
+      sec.classList.remove('no-feed');
+      render();
+    } catch { if (!data) sec.classList.add('no-feed'); }
+  }
+  // Starts when the section comes near the screen; checks again every minute while the tab is open and visible.
+  const start = () => {
+    load();
+    setInterval(() => { if (document.visibilityState === 'visible') load(); }, 60000);
+    setInterval(() => { if (document.visibilityState === 'visible') render(); }, 15000);
+  };
+  const near = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { near.disconnect(); start(); } }, { rootMargin: '400px 0px' });
+  near.observe(sec);
+})();
 </script>
 <script defer src="/_vercel/insights/script.js"></script>
 </body>
