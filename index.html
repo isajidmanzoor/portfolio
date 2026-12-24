@@ -190,6 +190,37 @@ nav.top .menu a.jc-link .jc-dot{width:6px;height:6px;}
 @keyframes jcSk{to{background-position:-200% 0;}}
 .jc-feed-foot{font-family:var(--mono);font-size:12px;color:var(--cyan);margin-top:14px;}
 .jc-spot.no-feed .jc-list,.jc-spot.no-feed .jc-upd{display:none;}
+/* ---------- Prompt Studio spotlight ---------- */
+.ps-spot{--violet:#9aa1ff;--pink:#ff9bd2;position:relative;scroll-margin-top:110px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:44px;align-items:center;padding:42px 46px;border-radius:22px;margin-top:28px;
+  background:radial-gradient(520px 320px at 100% 0%,rgba(154,161,255,0.12),transparent 70%),rgba(12,16,24,0.72);}
+.ps-spot::before{content:'';position:absolute;inset:0;border-radius:22px;padding:1px;background:linear-gradient(120deg,var(--violet),var(--pink),rgba(154,161,255,0.3));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:.7;pointer-events:none;}
+.ps-main,.ps-demo{position:relative;min-width:0;}
+.ps-tag{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--violet);display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:20px;border:1px solid rgba(154,161,255,0.45);background:rgba(154,161,255,0.08);margin-bottom:18px;}
+.ps-spot h2{font-family:var(--display);font-weight:700;font-size:clamp(34px,4.6vw,54px);line-height:1;margin-bottom:14px;background:linear-gradient(100deg,#c9ccff,var(--violet) 45%,var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent;}
+.ps-lede{font-size:15.5px;color:var(--text-dim);max-width:540px;margin-bottom:22px;}
+.ps-feats{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:14px 22px;margin-bottom:28px;}
+.ps-feats li{padding-left:14px;border-left:2px solid var(--violet);}
+.ps-feats li:nth-child(2n){border-left-color:var(--pink);}
+.ps-feats b{display:block;font-family:var(--display);font-weight:700;font-size:17px;color:var(--text);margin-bottom:2px;}
+.ps-feats span{font-size:13px;color:var(--text-dim);line-height:1.5;}
+.btn.ps{background:linear-gradient(90deg,var(--violet),var(--pink));color:#120d24;font-weight:700;box-shadow:0 0 20px rgba(154,161,255,0.28);}
+.ps-demo{border-radius:16px;border:1px solid rgba(154,161,255,0.25);background:rgba(8,10,18,0.75);padding:18px;display:grid;gap:12px;}
+.ps-demo-head{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-family:var(--mono);font-size:11px;color:var(--text-dimmer);}
+.ps-demo-head span{padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.1);}
+.ps-demo-head span.on{color:var(--violet);border-color:rgba(154,161,255,0.5);background:rgba(154,161,255,0.08);}
+.ps-demo-head em{margin-left:auto;font-style:normal;color:var(--text-dimmer);}
+.ps-in{display:flex;gap:12px;align-items:center;}
+.ps-thumb{width:58px;height:58px;flex:none;border-radius:12px;display:grid;place-items:center;font-size:28px;background:radial-gradient(circle at 35% 30%,#f7f2ec,#d9cfc4);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.15);}
+.ps-in b{display:block;font-size:13.5px;color:var(--text);}
+.ps-in span{font-size:12px;color:var(--text-dimmer);}
+.ps-arrow{font-family:var(--mono);font-size:11px;color:var(--violet);letter-spacing:.08em;}
+.ps-out{border-radius:10px;border:1px solid rgba(154,161,255,0.22);background:rgba(154,161,255,0.05);padding:12px 14px;font-family:var(--mono);font-size:12px;line-height:1.6;color:var(--text-dim);}
+.ps-chips{display:flex;flex-wrap:wrap;gap:6px;}
+.ps-chip{font-family:var(--mono);font-size:11px;padding:4px 9px;border-radius:20px;border:1px solid rgba(255,155,210,0.4);color:var(--pink);background:rgba(255,155,210,0.06);}
+.ps-chip.ok{border-color:rgba(126,240,176,0.4);color:var(--green);background:rgba(126,240,176,0.06);}
+@media (max-width:900px){ .ps-spot{grid-template-columns:minmax(0,1fr);gap:28px;padding:32px 26px;} }
+@media (max-width:560px){ .ps-spot{padding:26px 18px;border-radius:18px;} .ps-spot::before{border-radius:18px;} .ps-feats{grid-template-columns:1fr;} }
 .jc-spot .jc-off{display:none;font-size:13.5px;color:var(--text-dim);}
 .jc-spot.no-feed .jc-off{display:block;}
 @media (max-width:900px){ .jc-spot{grid-template-columns:minmax(0,1fr);gap:30px;padding:34px 26px;} }
@@ -403,7 +434,7 @@ footer{padding:36px 40px 60px;display:flex;justify-content:space-between;font-fa
       <p class="jc-lede">Job hunting, done for you. New jobs from around the world show up by themselves, the hiring email is found on each company’s own website, and one click sends your CV to every job that takes email — from your own Gmail.</p>
       <div class="jc-live"><span class="jc-dot" aria-hidden="true"></span><span id="jcLiveText">Live — new jobs appear by themselves</span></div>
       <ul class="jc-feats">
-        <li><b>Live jobs</b><span>14 job boards and 40 company career pages, refreshed as you watch.</span></li>
+        <li><b>Live jobs</b><span>13 job boards and 40 company career pages, refreshed as you watch.</span></li>
         <li><b>Hiring emails found</b><span>careers@ and hr@ addresses read from the company’s own website, never guessed.</span></li>
         <li><b>Quick apply</b><span>Your CV and a message written for each job, sent from your Gmail.</span></li>
         <li><b>Paste LinkedIn posts</b><span>Copy posts from your feed; the roles and emails come out in one list.</span></li>
@@ -421,6 +452,31 @@ footer{padding:36px 40px 60px;display:flex;justify-content:space-between;font-fa
       <p class="jc-off">Hundreds of jobs are posted every day — open Job Center to see the newest ones.</p>
       <div class="jc-feed-foot">See every job in Job Center →</div>
     </a>
+  </section>
+
+  <section id="prompt-studio" class="ps-spot reveal" aria-labelledby="psTitle">
+    <div class="ps-main">
+      <span class="ps-tag">★ Also free · An AI tool I built</span>
+      <h2 id="psTitle">Prompt Studio</h2>
+      <p class="ps-lede">Turn any picture or video into a precise AI prompt, change only what you want, and let the tool learn your style. Made for product shots: swap the ring for a necklace or the background for white marble, and the prompt keeps everything else the same.</p>
+      <ul class="ps-feats">
+        <li><b>Image &amp; video → prompt</b><span>A photo, a video or a video link becomes a detailed prompt for Gemini and other AI tools.</span></li>
+        <li><b>Change only one thing</b><span>Describe the change and get an edit prompt that leaves the rest of the picture as it is.</span></li>
+        <li><b>Learns from you</b><span>Rules, 👍/👎 and taught pictures build a brain, one per thread, so prompts get closer to your style.</span></li>
+        <li><b>No key, no login</b><span>The AI model runs in your browser and works offline after the first download. Add a Gemini key for sharper prompts.</span></li>
+      </ul>
+      <div class="jc-cta">
+        <a class="btn ps" href="https://prompt-studio.vaxaura.workers.dev/" target="_blank" rel="noopener" data-magnet>Open Prompt Studio ↗</a>
+        <span class="jc-note">Free · runs in your browser · first run downloads a 270 MB AI model</span>
+      </div>
+    </div>
+    <div class="ps-demo" role="img" aria-label="Example: a photo of a rose-gold emerald ring turned into a detailed product-photo prompt, then changed to a sapphire">
+      <div class="ps-demo-head"><span class="on">🖼 Image</span><span>🎬 Video</span><span>🧠 Brain</span><em>Example</em></div>
+      <div class="ps-in"><div class="ps-thumb">💍</div><div><b>ring.jpg</b><span>Image 1 · product photo</span></div></div>
+      <div class="ps-arrow">↓ PRECISE PROMPT</div>
+      <div class="ps-out">Studio product photo of a rose-gold ring with an oval emerald, resting on white marble, soft diffused window light from the left, 100mm macro, f/8, crisp metal reflections, clean background.</div>
+      <div class="ps-chips"><span class="ps-chip">Change: emerald → sapphire</span><span class="ps-chip ok">👍 learned</span></div>
+    </div>
   </section>
 
   <section id="experience">
@@ -591,6 +647,17 @@ footer{padding:36px 40px 60px;display:flex;justify-content:space-between;font-fa
       <p>CryptoNews AI: real-time price tracking, Fear &amp; Greed sentiment, and CryptoBot chat powered by Groq LLaMA. YouTube Auto Bot: fully automated pipeline — scripts via Groq AI, voiceover via Edge TTS, footage via Pexels, assembled with MoviePy, published on a 24/7 scheduler.</p>
       <div class="gtags"><span class="gtag">Groq LLaMA</span><span class="gtag">Edge TTS</span><span class="gtag">MoviePy</span></div>
       <div class="glinks"><a href="https://ailivecrypto.vercel.app" target="_blank" rel="noopener">CryptoNews ↗</a><a href="https://www.youtube.com/@Ariblockchain" target="_blank" rel="noopener">YT Bot ↗</a></div>
+    </div>
+
+    <div class="gcard reveal anim-shimmer" style="--c1:#9aa1ff;--c2:#ff9bd2;">
+      <div class="gc-top"><div><span class="gc-id">TC-016</span> <span class="gc-title">Prompt Studio — Image &amp; Video to AI Prompt</span></div><span class="pill pass"><span class="dot"></span>shipped</span></div>
+      <p>Turns a photo or video into a precise prompt for Gemini and other image and video AI, writes edit prompts that change only one thing, and learns from feedback with one brain per thread.</p>
+      <ul class="glist">
+        <li>In-browser vision model (Florence-2 on Transformers.js): no key, works offline after the first download; Gemini optional.</li>
+        <li>Threads, rules, 👍/👎 and remembered prompts synced through a Cloudflare Worker with KV storage.</li>
+      </ul>
+      <div class="gtags"><span class="gtag">Transformers.js</span><span class="gtag">Google Gemini</span><span class="gtag">Cloudflare Workers</span></div>
+      <div class="glinks"><a href="https://prompt-studio.vaxaura.workers.dev/" target="_blank" rel="noopener">Live ↗</a></div>
     </div>
   </section>
 
