@@ -3082,7 +3082,6 @@ const autoFind = { running: false, stop: false, checked: 0, found: 0, total: 0, 
 const autoFindOn = () => store.get(AUTO_FIND_KEY, true) !== false;
 const autoFindReady = () => live.loaded && (!!prof.field || profileReady());
 const inMyField = (j) => jobCat(j) === myField() || myMatch(j).length >= 2;
-const hasFound = (j) => !j.contacts?.length && !!foundFor(j)?.emails?.length;
 // Companies to look up: newest jobs first, open to Pakistan first; each company once.
 function autoFindNames() {
   const seen = new Set(), out = [];
@@ -3145,17 +3144,21 @@ function renderAutoFind() {
   const el = $('#ljFind');
   if (!live.loaded || !autoFindReady()) { el.hidden = true; return; }
   el.hidden = false;
-  const field = myField();
-  const mine = live.jobs.filter((j) => !hiddenJobs.has(j.id) && inMyField(j));
-  const listed = mine.filter((j) => j.contacts?.length).length, fromSite = mine.filter(hasFound).length, total = listed + fromSite;
+  // The same jobs "Show them" lists: your field, with an email, under your other filters.
+  const field = myField(), st = curState();
+  const shown = jobsFor({ ...st, cat: field, fEmail: true });
+  const all = jobsFor({ ...st, cat: field, fEmail: true, fPk: false, fSenior: false, age: 0, q: '' }).length;
+  const total = shown.length, listed = shown.filter((j) => j.contacts?.length).length, fromSite = total - listed;
   const jobs = `${total} ${esc(field)} job${total === 1 ? '' : 's'} with an email to apply to`;
+  const more = all !== total ? ` · ${all} if you clear your other filters` : '';
+  const show = total ? ' <button type="button" data-af="show">Show them</button>' : '';
   if (!autoFindOn()) {
-    el.innerHTML = `✉ ${jobs} · automatic email lookup is paused <button type="button" data-af="on">Turn on</button>`;
+    el.innerHTML = `✉ ${jobs}${more} · automatic email lookup is paused${show} <button type="button" data-af="on">Turn on</button>`;
   } else if (autoFind.running) {
-    el.innerHTML = `<span class="dot"></span>Looking up hiring emails on company websites for your ${esc(field)} jobs… ${autoFind.checked} of ${autoFind.total} checked · ${autoFind.found} found <button type="button" data-af="off">Pause</button>`;
+    el.innerHTML = `<span class="dot"></span>Looking up hiring emails on company websites for your ${esc(field)} jobs… ${autoFind.checked} of ${autoFind.total} checked · ${autoFind.found} found · ${jobs}${more}${show} <button type="button" data-af="off">Pause</button>`;
   } else {
     const left = autoFindNames().length;
-    el.innerHTML = `✉ ${jobs} (${listed} in the post, ${fromSite} found on company websites)${left ? ` · ${left} more compan${left === 1 ? 'y' : 'ies'} to check soon` : ''} <button type="button" data-af="show">Show them</button> <button type="button" data-af="off">Pause lookup</button>`;
+    el.innerHTML = `✉ ${jobs}${total ? ` (${listed} in the post, ${fromSite} found on company websites)` : ''}${more}${left ? ` · ${left} more compan${left === 1 ? 'y' : 'ies'} to check soon` : ''}${show} <button type="button" data-af="off">Pause lookup</button>`;
   }
 }
 $('#ljFind').addEventListener('click', (e) => {
@@ -3345,17 +3348,44 @@ function locationFrom(text) {
   return [city, mode && !lc(city).includes(lc(mode)) ? mode : ''].filter(Boolean).join(' · ');
 }
 
+// Ads pasted back to back with no blank line between them (a WhatsApp or Telegram list, one ad
+// per line): a line with another company's email starts a new ad, together with that ad's opening
+// lines just before it; a chat line that begins with its own date and time ("[24/12/2026, 10:15]
+// Ali: …" or "24/12/2026, 10:15 - Ali: …" from an exported chat) is a new message, read without
+// that date and name.
+const CHAT_LINE = /^\s*\[?\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?\]?\s*(?:[-–]\s*)?(?:[^:\n]{1,40}:\s+)?/i;
+const adMailKey = (e) => (FREE_MAIL.test(e) ? e : e.split('@')[1]);
+function splitAds(par) {
+  const out = [];
+  let cur = [], keys = new Set(), lastMail = -1;
+  for (const raw of par.split('\n')) {
+    const chat = CHAT_LINE.test(raw), l = chat ? raw.replace(CHAT_LINE, '') : raw;
+    const mails = findEmails(l).map(adMailKey);
+    let at = -1;
+    if (cur.length && chat) at = cur.length;
+    else if (keys.size && mails.length && mails.every((k) => !keys.has(k))) {
+      const k = cur.findIndex((x, i) => i > lastMail && !/^\s*#/.test(x) && (POST_START.test(x) || POST_ROLE.test(x)));
+      at = k >= 0 ? k : cur.length;
+    }
+    if (at >= 0) { out.push(cur.slice(0, at)); cur = cur.slice(at); keys = new Set(); lastMail = -1; }
+    cur.push(l);
+    if (mails.length) { mails.forEach((k) => keys.add(k)); lastMail = cur.length - 1; }
+  }
+  out.push(cur);
+  return out.map((x) => x.join('\n').trim()).filter(Boolean);
+}
 // Splits pasted text into posts. On a copied LinkedIn page every post ends with its
-// Like · Comment · Repost · Send bar. Elsewhere (and as a backstop) a post ends with the paragraph
-// that has its email; the hashtags or details after it stay with that post.
+// Like · Comment · Repost · Send bar (on separate lines, or on one line). Elsewhere (and as a
+// backstop) a post ends with the paragraph that has its email; the hashtags or details after it
+// stay with that post.
 function splitPosts(raw) {
   const t = String(raw || '').replace(/\r/g, '').replace(/[   ]/g, ' ').replace(/[​‌‎‏﻿]/g, '');
-  const BAR = /\n[ \t]*Like[ \t]*\n[ \t]*Comment[ \t]*\n[ \t]*(?:Repost|Share)[ \t]*\n[ \t]*Send\b|^[ \t]*Feed post\b.*$/gim;
+  const BAR = /\n[ \t]*Like[ \t]*\n[ \t]*Comment[ \t]*\n[ \t]*(?:Repost|Share)[ \t]*\n[ \t]*Send\b|^[ \t]*Like[ \t·•|]+Comment[ \t·•|]+(?:Repost|Share)[ \t·•|]+Send[ \t]*$|^[ \t]*Feed post\b.*$/gim;
   const linkedin = (t.match(BAR) || []).length > 0;
   const posts = [];
   for (const part of linkedin ? t.split(BAR) : [t]) {
     let cur = null;
-    for (const p of part.split(/\n[ \t]*(?:[-=*_~•·]{3,}[ \t]*)?\n/).map((x) => x.trim()).filter(Boolean)) {
+    for (const p of part.split(/\n[ \t]*(?:[-=*_~•·]{3,}[ \t]*)?\n/).map((x) => x.trim()).filter(Boolean).flatMap(splitAds)) {
       const mail = findEmails(p).length > 0;
       const starts = POST_START.test(p) || POST_ROLE.test(p);
       // After a post's email: its tail (hashtags, city, a second address), unless a new ad starts.
