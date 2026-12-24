@@ -115,6 +115,9 @@ input[type="date"]{color-scheme:dark;}
 .notes-row{grid-column:1/-1;}
 .notes-row textarea{width:100%;min-height:64px;resize:vertical;}
 .empty{padding:40px 20px;text-align:center;color:var(--text-dimmer);font-size:13.5px;}
+.empty p{margin:0 0 10px;}
+.empty .empty-note{max-width:52ch;margin:0 auto 14px;line-height:1.55;color:var(--text-dim);}
+.empty-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;}
 .backup{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:center;font-size:12px;}
 
 /* ---------- generator ---------- */
@@ -424,7 +427,7 @@ dialog::backdrop{background:rgba(5,7,10,.7);}
         <button class="btn" type="button" id="ljRefresh">↻ Refresh</button>
       </div>
       <div class="lj-filters">
-        <label class="toggle"><input type="checkbox" id="fPk" checked> Open to Pakistan</label>
+        <label class="toggle" title="Only jobs that accept applicants living in Pakistan. Most remote boards limit QA roles to the US or Europe, so this list is shorter and changes more slowly."><input type="checkbox" id="fPk" checked> Open to Pakistan</label>
         <label class="toggle"><input type="checkbox" id="fRecent"> Last 7 days</label>
         <label class="toggle"><input type="checkbox" id="fSenior"> Hide senior/lead</label>
         <label class="toggle" title="Jobs whose official post lists an email address"><input type="checkbox" id="fEmail"> Has email</label>
@@ -1188,16 +1191,43 @@ function money(s, text) {
 }
 const tracked = (job) => applications.some((a) => (a.link && a.link === job.url) || sameJob(a, { company: job.company || '', role: job.title || '', link: '' }));
 
-function filteredJobs() {
+// The checkbox filters, by id; `skip` leaves one out (to tell which filter empties the list).
+const FILTERS = {
+  fPk: ['Open to Pakistan', (j) => j.openToPK],
+  fRecent: ['Last 7 days', (j) => j.posted >= Date.now() - 7 * DAY],
+  fSenior: ['Hide senior/lead', (j) => !SENIOR.test(j.title)],
+  fEmail: ['Has email', (j) => j.contacts?.length],
+};
+function filteredJobs(skip) {
   const q = $('#ljSearch').value.trim().toLowerCase();
-  const week = Date.now() - 7 * DAY;
   let list = live.jobs.filter((j) => (live.showHidden ? hiddenJobs.has(j.id) : !hiddenJobs.has(j.id)));
-  if ($('#fPk').checked) list = list.filter((j) => j.openToPK);
-  if ($('#fRecent').checked) list = list.filter((j) => j.posted >= week);
-  if ($('#fSenior').checked) list = list.filter((j) => !SENIOR.test(j.title));
-  if ($('#fEmail').checked) list = list.filter((j) => j.contacts?.length);
-  if (q) list = list.filter((j) => `${j.title} ${j.company} ${j.location} ${(j.skills || []).join(' ')} ${(j.tags || []).join(' ')} ${j.summary}`.toLowerCase().includes(q));
+  for (const [id, [, keep]] of Object.entries(FILTERS)) if (id !== skip && $('#' + id).checked) list = list.filter(keep);
+  if (q && skip !== 'q') list = list.filter((j) => `${j.title} ${j.company} ${j.location} ${(j.skills || []).join(' ')} ${(j.tags || []).join(' ')} ${j.summary}`.toLowerCase().includes(q));
   return $('#ljSort').value === 'new' ? [...list].sort((a, b) => b.posted - a.posted) : list;
+}
+
+// Some boards list every eligible country (700+ characters): show the first few, Pakistan first when included.
+function shortLoc(loc) {
+  const parts = String(loc || '').split(/\s*,\s*/).filter(Boolean);
+  if (parts.length <= 3) return loc || 'Remote';
+  const pk = parts.findIndex((p) => /^pakistan$/i.test(p));
+  const lead = pk >= 0 ? ['Pakistan', ...parts.filter((_, i) => i !== pk).slice(0, 1)] : parts.slice(0, 2);
+  return `${lead.join(', ')} + ${parts.length - lead.length} more countries`;
+}
+
+// When the filters leave nothing, say which one is the cause and offer to switch it off.
+function emptyHelp() {
+  const active = Object.keys(FILTERS).filter((id) => $('#' + id).checked);
+  const q = $('#ljSearch').value.trim();
+  const opts = [...active.map((id) => [id, FILTERS[id][0], filteredJobs(id).length]), ...(q ? [['q', `search “${q}”`, filteredJobs('q').length]] : [])].filter(([, , n]) => n > 0);
+  let note = '';
+  if ($('#fRecent').checked && $('#fPk').checked) {
+    const pkAll = live.jobs.filter((j) => j.openToPK && j.posted && !hiddenJobs.has(j.id));
+    const newest = Math.max(0, ...pkAll.map((j) => j.posted));
+    if (newest) note = `<p class="empty-note">No job open to Pakistan was posted in the last 7 days on these boards — the newest one is ${esc(ago(newest))}. Remote boards rarely open QA roles to Pakistan, so these come in slowly.</p>`;
+  }
+  const btns = opts.map(([id, label, n]) => `<button class="btn small" type="button" data-unfilter="${esc(id)}">Turn off ${esc(label)} (${n} job${n === 1 ? '' : 's'})</button>`).join(' ');
+  return `<div class="empty panel"><p>No jobs match these filters.</p>${note}${btns ? `<div class="empty-actions">${btns}</div>` : '<p>Try Refresh later.</p>'}</div>`;
 }
 
 function renderLive() {
@@ -1206,14 +1236,18 @@ function renderLive() {
   const list = filteredJobs();
   const ok = d.sources.filter((s) => s.ok);
   $('#ljStatus').textContent = `${list.length} of ${live.jobs.length} QA jobs shown · ${d.totalScanned} listings scanned from ${ok.length} of ${d.sources.length} sources · updated ${ago(d.updated)}`;
-  $('#ljSources').innerHTML = d.sources.map((s) => `<span class="src ${s.ok ? 'ok' : 'down'}" title="${esc(s.ok ? `${s.count} listings` : `Unavailable: ${s.error}`)}">${s.ok ? '✓' : '✕'} ${esc(s.name)}${s.ok ? ` ${s.count}` : ''}</span>`).join('');
+  // Per board: listings scanned → QA jobs kept → of those, open to Pakistan.
+  $('#ljSources').innerHTML = d.sources.map((s) => {
+    const qa = live.jobs.filter((j) => j.source === s.name), pk = qa.filter((j) => j.openToPK).length;
+    return `<span class="src ${s.ok ? 'ok' : 'down'}" title="${esc(s.ok ? `${s.count} listings scanned · ${qa.length} QA jobs · ${pk} open to Pakistan` : `Unavailable: ${s.error}`)}">${s.ok ? '✓' : '✕'} ${esc(s.name)}${s.ok ? ` ${qa.length} QA${$('#fPk').checked ? ` · ${pk} PK` : ''}` : ''}</span>`;
+  }).join('');
   const hiddenCount = live.jobs.filter((j) => hiddenJobs.has(j.id)).length;
   const sh = $('#ljShowHidden');
   sh.hidden = !hiddenCount && !live.showHidden;
   sh.textContent = live.showHidden ? '← Back to all jobs' : `Show hidden jobs (${hiddenCount})`;
 
   if (!list.length) {
-    $('#ljList').innerHTML = `<div class="empty panel">${live.jobs.length ? (live.showHidden ? 'No hidden jobs.' : 'No jobs match these filters — try turning one off.') : 'No QA jobs found right now. Try Refresh later.'}</div>`;
+    $('#ljList').innerHTML = live.jobs.length ? (live.showHidden ? '<div class="empty panel">No hidden jobs.</div>' : emptyHelp()) : '<div class="empty panel">No QA jobs found right now. Try Refresh later.</div>';
     return;
   }
   $('#ljList').innerHTML = list.map((j) => {
@@ -1224,7 +1258,7 @@ function renderLive() {
       <div class="score ${cls}" title="Match score for your profile">${j.score}</div>
       <div>
         <div class="lj-title">${esc(j.title)} ${live.newIds.has(j.id) ? '<span class="badge new">new</span>' : ''}</div>
-        <div class="lj-company">${esc(j.company)} · ${esc(j.location || 'Remote')}</div>
+        <div class="lj-company">${esc(j.company)} · <span title="${esc(j.location || 'Remote')}">${esc(shortLoc(j.location))}</span></div>
       </div>
       <div class="lj-meta">
         ${j.openToPK ? '<span class="lj-tag pk">Open to Pakistan</span>' : ''}
@@ -1247,6 +1281,12 @@ function renderLive() {
 }
 
 $('#ljList').addEventListener('click', (e) => {
+  const off = e.target.closest('button[data-unfilter]');
+  if (off) {
+    const id = off.dataset.unfilter;
+    if (id === 'q') $('#ljSearch').value = ''; else $('#' + id).checked = false;
+    savePrefs(); renderLive(); return;
+  }
   const btn = e.target.closest('button[data-act]');
   const card = btn?.closest('.lj-card');
   const job = card && live.jobs.find((j) => j.id === card.dataset.id);

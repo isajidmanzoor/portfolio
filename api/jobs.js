@@ -17,7 +17,7 @@ const QA_TITLE = [
   /\btesteur|\btesteuse|ing[ée]nieur\s+(?:en\s+)?(?:test|qa|validation)|test\s+logiciel/i,
 ];
 // Titles that mention testing but are another job.
-const NOT_QA = /\b(?:flight|clinical|lab(?:oratory)?|phlebotom\w*|driver|teach\w*|tutor|trainer|instructor|penetration|pen[-\s]?test\w*|red\s+team|jailbreak|security\s+(?:tester|engineer)|hardware|electrical|mechanical|manufactur\w*|inspection|food|drug|medical\s+device|linguist\w*|languages?|translat\w*|annotat\w*|reviewer|usability|consumer|sales|marketing|recruit\w*|nurse|pharma\w*|chemist|construction|welding|automotive|vehicle)\b/i;
+const NOT_QA = /\b(?:flight|clinical|lab(?:oratory)?|phlebotom\w*|driver|teach\w*|tutor|trainer|instructor|penetration|pen[-\s]?test\w*|red\s+team|jailbreak|security\s+(?:tester|engineer)|hardware|electrical|electronics|mechanical|manufactur\w*|assembly|smt|inspection|food|drug|medical\s+device|linguist\w*|languages?|translat\w*|locali[sz]ation|proofread\w*|annotat\w*|reviewer|usability|consumer|sales|marketing|recruit\w*|nurse|pharma\w*|chemist|construction|welding|automotive|vehicle)\b/i;
 
 const SKILLS = [
   ['Playwright', /\bplaywright\b/i, 12],
@@ -46,7 +46,7 @@ const SKILLS = [
   ['BDD/Cucumber', /\b(?:cucumber|bdd|gherkin)\b/i, 0],
 ];
 
-const OPEN_TO_PK = /\b(?:worldwide|anywhere|global(?:ly)?|pakistan|asia|apac|emea|international)\b/i;
+const OPEN_TO_PK = /\b(?:worldwide|anywhere|global(?:ly)?|pakistan|asia|apac|asia[\s-]*pacific|south\s+asia|emea|international)\b/i;
 
 export function isQaTitle(title) {
   const t = String(title || '');
@@ -115,11 +115,15 @@ export function findEmails(html) {
 
 // ---------- sources ----------
 // Himalayas: remote jobs; country=PK returns only jobs a candidate in Pakistan may apply to.
+// Search returns 20 results a page, so the Pakistan searches read two pages of several terms
+// (the first page alone missed about a third of the open-to-Pakistan QA jobs); the worldwide
+// searches ask for the newest jobs first, so fresh listings are not crowded out by old ones.
 async function himalayas() {
-  const pk = ['qa', 'qa engineer', 'test automation', 'quality assurance', 'sdet', 'tester'].map((q) => [q, true]);
-  const world = ['qa automation', 'sdet', 'software tester'].map((q) => [q, false]);
-  const pages = await Promise.allSettled([...pk, ...world].map(([q, isPk]) =>
-    getJson(`https://himalayas.app/jobs/api/search?q=${encodeURIComponent(q)}${isPk ? '&country=PK' : ''}`)
+  const pkTerms = ['qa', 'qa engineer', 'test automation', 'quality assurance', 'sdet', 'tester', 'software tester', 'automation engineer', 'test engineer'];
+  const pk = pkTerms.flatMap((q) => [1, 2].map((page) => ({ q, page, isPk: true })));
+  const world = ['qa engineer', 'qa automation', 'sdet', 'software tester', 'test automation'].map((q) => ({ q, page: 1, isPk: false, recent: true }));
+  const pages = await Promise.allSettled([...pk, ...world].map(({ q, page, isPk, recent }) =>
+    getJson(`https://himalayas.app/jobs/api/search?q=${encodeURIComponent(q)}${isPk ? '&country=PK' : ''}${recent ? '&sort=recent' : ''}&page=${page}`)
       .then((j) => (j.jobs || []).map((x) => ({ x, isPk })))));
   if (pages.every((p) => p.status === 'rejected')) throw pages[0].reason;
   return pages.filter((p) => p.status === 'fulfilled').flatMap((p) => p.value).map(({ x, isPk }) => {
@@ -160,9 +164,11 @@ async function remoteok() {
   }));
 }
 
+// Jobicy matches tags loosely: "testing" returned no QA titles at all, while "qa" and
+// "quality assurance" return QA jobs posted in the last few days.
 async function jobicy() {
-  const tags = ['testing', 'qa engineer', 'automation'];
-  const lists = await Promise.allSettled(tags.map((t) => getJson(`https://jobicy.com/api/v2/remote-jobs?count=50&tag=${encodeURIComponent(t)}`)));
+  const tags = [['qa', 100], ['quality assurance', 50], ['tester', 50], ['sdet', 50], ['qa engineer', 50], ['automation', 50]];
+  const lists = await Promise.allSettled(tags.map(([t, n]) => getJson(`https://jobicy.com/api/v2/remote-jobs?count=${n}&tag=${encodeURIComponent(t)}`)));
   if (lists.every((p) => p.status === 'rejected')) throw lists[0].reason;
   return lists.filter((p) => p.status === 'fulfilled').flatMap((p) => p.value.jobs || []).map((x) => ({
     source: 'Jobicy', title: strip(x.jobTitle), company: x.companyName,
