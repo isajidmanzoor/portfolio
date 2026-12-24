@@ -5,21 +5,24 @@
 // keeps it to 4–7 requests every 3 hours (under 60 a day) however often the page is opened.
 
 const UA = 'Mozilla/5.0 (compatible; SajidJobCenter/2.0; +https://sajidthebhatti.vercel.app/job-center/)';
-const SEARCHES = ['QA Engineer', 'SQA Engineer', 'Software Tester', 'QA Automation'];
+// The first (broadest) term is also the one used to find which index/location has jobs.
+const SEARCHES = ['QA', 'SQA', 'Software Tester', 'Quality Assurance'];
 const CACHE_OK = 's-maxage=10800, stale-while-revalidate=86400';
 // A failed or quota-exhausted reply is cached too, so errors don't burn more requests.
 const CACHE_ERR = 's-maxage=1800';
 
 let memo = { at: 0, body: null, variant: null };   // second guard, per server instance
 
-// Jooble keeps one index per country: jooble.org returned no jobs for location "Pakistan", so
-// the Pakistan index (pk.jooble.org) is tried first. The first search tries these in order and
-// stops at the first that returns jobs; the other searches then use that one.
+// Which index and location bring Pakistani jobs is not documented. Seen live: the key is
+// rejected by pk.jooble.org and jooble.org returned no jobs for location "Pakistan". So the
+// first search tries these in order, skipping any that fail, and stops at the first that
+// returns jobs; the other searches then use that one.
 const VARIANTS = [
   { host: 'pk.jooble.org', location: 'Pakistan' },
-  { host: 'pk.jooble.org', location: '' },
-  { host: 'jooble.org', location: 'Pakistan' },
   { host: 'jooble.org', location: 'Lahore' },
+  { host: 'jooble.org', location: 'Karachi' },
+  { host: 'jooble.org', location: 'Islamabad' },
+  { host: 'jooble.org', location: 'Pakistan' },
 ];
 
 async function search(key, keywords, v) {
@@ -52,19 +55,26 @@ export default async function handler(req, res) {
     res.setHeader('Cache-Control', CACHE_OK);
     return res.status(200).json(memo.body);
   }
-  let requests = 0, variant = memo.variant, first = [];
+  let requests = 0, variant = memo.variant, first = [], failed = 0;
   const tried = [];
-  try {
-    // Find the index/location that has jobs (remembered per instance once found).
-    for (const v of variant ? [variant] : VARIANTS) {
-      requests++;
+  // Find the index/location that has jobs (remembered per instance once found). A failing
+  // option (key rejected by that index, timeout) is noted and the next one is tried.
+  for (const v of variant ? [variant] : VARIANTS) {
+    const label = `${v.host}${v.location ? ' ' + v.location : ''}`;
+    requests++;
+    try {
       first = await search(key, SEARCHES[0], v);
-      tried.push(`${v.host}${v.location ? ' ' + v.location : ''}: ${first.length}`);
+      tried.push(`${label}: ${first.length}`);
       if (first.length) { variant = v; break; }
+    } catch (e) {
+      failed++;
+      tried.push(`${label}: ${String(e.message || e).slice(0, 40)}`);
+      if (/limit/.test(String(e.message))) break;   // out of requests for today: stop probing
     }
-  } catch (e) {
+  }
+  if (!first.length && failed === requests) {
     res.setHeader('Cache-Control', CACHE_ERR);
-    return res.status(200).json({ error: String(e.message || e).slice(0, 80), tried, jobs: [] });
+    return res.status(200).json({ error: tried[tried.length - 1]?.split(': ').pop() || 'Jooble unavailable', tried, jobs: [] });
   }
   if (!first.length) {
     // No index had jobs: keep this for the full 3 hours too, or the probing alone would use the quota.
