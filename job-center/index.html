@@ -1286,9 +1286,17 @@ function elsewhereLinks(st) {
   const q = $('#ljSearch').value.trim() || FIELD_QUERY[st.cat] || '';
   const tpr = { 1: 'r86400', 7: 'r604800', 14: 'r2592000', 30: 'r2592000' }[st.age];
   const qs = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v)).toString();
+  // "We're hiring … send your CV to hr@…" posts in the LinkedIn feed: LinkedIn's own post search
+  // (newest first) and Google's index of public LinkedIn posts. Without a "Posted" window, the
+  // past week, so the newest posts come first but the list isn't empty.
+  const postWords = `hiring ${q} (email OR "send cv" OR "send your cv" OR "send resume")`.replace(/\s+/g, ' ');
+  const liPosted = { 1: '"past-24h"', 7: '"past-week"', 14: '"past-month"', 30: '"past-month"' }[st.age] || '"past-week"';
+  const gPosted = { 1: 'qdr:d', 7: 'qdr:w', 14: 'qdr:m', 30: 'qdr:m' }[st.age] || 'qdr:w';
   return { q, links: [
     ['LinkedIn · Pakistan', `https://www.linkedin.com/jobs/search/?${qs({ keywords: q, location: 'Pakistan', f_TPR: tpr, sortBy: 'DD' })}`],
     ['LinkedIn · Remote', `https://www.linkedin.com/jobs/search/?${qs({ keywords: q, location: 'Worldwide', f_WT: '2', f_TPR: tpr, sortBy: 'DD' })}`],
+    ['LinkedIn posts with email', `https://www.linkedin.com/search/results/content/?${qs({ keywords: postWords, datePosted: liPosted, sortBy: '"date_posted"' })}`],
+    ['Google · LinkedIn posts', `https://www.google.com/search?${qs({ q: `site:linkedin.com/posts hiring ${q} ("@gmail.com" OR "send cv" OR "send your cv" OR "send resume")`.replace(/\s+/g, ' '), tbs: gPosted })}`],
     ['Upwork', `https://www.upwork.com/nx/search/jobs/?${qs({ q, sort: 'recency' })}`],
     ['Indeed PK', `https://pk.indeed.com/jobs?${qs({ q, l: 'Pakistan', fromage: { 1: '1', 7: '7', 14: '14', 30: '14' }[st.age], sort: 'date' })}`],
     ['Rozee.pk', q ? `https://www.rozee.pk/job/jsearch/q/${encodeURIComponent(q.replace(/\s+/g, '-'))}` : 'https://www.rozee.pk/'],
@@ -1298,7 +1306,7 @@ function renderElsewhere() {
   const { q, links } = elsewhereLinks(curState());
   $('#ljElsewhere').innerHTML = `<span class="lbl">Also search${q ? ` “${esc(q)}”` : ''} on</span>` +
     links.map(([label, url]) => `<a class="btn small" href="${esc(url)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`).join('') +
-    '<span class="why">LinkedIn and Upwork don’t allow other sites to copy their jobs, so these open the same search on their sites (sign in there to see all of it).</span>';
+    '<span class="why">LinkedIn and Upwork don’t allow other sites to copy their jobs or posts, so these open the same search on their sites (sign in there to see all of it). “LinkedIn posts with email” finds “we’re hiring, send your CV to …” posts, newest first.</span>';
 }
 
 $('#ljCats').addEventListener('click', (e) => {
