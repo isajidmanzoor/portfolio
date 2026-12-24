@@ -97,12 +97,6 @@ async function getJson(url) {
   return r.json();
 }
 
-async function postJson(url, body) {
-  const r = await fetch(url, { method: 'POST', headers: { 'User-Agent': UA, Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS) });
-  if (!r.ok) throw new Error(r.status === 403 || r.status === 401 ? 'API key rejected' : `HTTP ${r.status}`);
-  return r.json();
-}
-
 // ---------- contact emails ----------
 // Only addresses printed in the official job post: never guessed (guesses bounce and look like spam).
 const EMAIL_RE = /[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,24}/gi;
@@ -196,22 +190,25 @@ async function arbeitnow() {
   }));
 }
 
-// Jooble: one search across job sites in Pakistan (local boards and company career pages), so
+// Jooble: searches across job sites in Pakistan (local boards and company career pages), so
 // it brings Lahore/Karachi/Islamabad and Pakistan-remote QA jobs the remote boards never list.
 // Needs a free API key (https://jooble.org/api/about) in the JOOBLE_API_KEY environment
 // variable; without it the source is skipped and the page shows that it needs setting up.
-// Replies are kept for 30 minutes per server instance so the key's request quota lasts.
+// The key allows only 100 requests a day, so the Jooble calls live in /api/jooble, which
+// Vercel's CDN caches for 3 hours; this function only reads that cached reply.
 const PK_PLACE = /\b(?:pakistan|lahore|karachi|islamabad|rawalpindi|faisalabad|multan|peshawar|quetta|sialkot|gujranwala|hyderabad|remote)\b/i;
 let joobleCache = { at: 0, jobs: null };
-async function jooble() {
+async function jooble(ctx) {
   const key = (process.env.JOOBLE_API_KEY || '').trim();
   if (!key) { const e = new Error('needs a free API key (JOOBLE_API_KEY)'); e.setup = true; throw e; }
   if (joobleCache.jobs && Date.now() - joobleCache.at < 30 * 60e3) return joobleCache.jobs;
-  const searches = ['QA Engineer', 'SQA Engineer', 'Software Tester', 'QA Automation'];
-  const pages = await Promise.allSettled(searches.map((keywords) =>
-    postJson(`https://jooble.org/api/${encodeURIComponent(key)}`, { keywords, location: 'Pakistan', page: '1', ResultOnPage: '50' })));
-  if (pages.every((p) => p.status === 'rejected')) throw pages[0].reason;
-  const jobs = pages.filter((p) => p.status === 'fulfilled').flatMap((p) => p.value.jobs || []).map((x) => {
+  if (!ctx?.origin) throw new Error('no site address to reach /api/jooble');
+  const r = await fetch(`${ctx.origin}/api/jooble`, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+  const data = await r.json().catch(() => null);
+  if (!data) throw new Error(`HTTP ${r.status}`);
+  if (data.setup) { const e = new Error(data.error); e.setup = true; throw e; }
+  if (data.error) throw new Error(data.error);
+  const jobs = (data.jobs || []).map((x) => {
     const loc = strip(x.location) || 'Pakistan';
     return {
       source: 'Jooble', title: strip(x.title), company: strip(x.company) || 'Company not listed',
@@ -275,7 +272,11 @@ export function rank(all) {
 export default async function handler(req, res) {
   const names = Object.keys(SOURCES);
   const started = Date.now();
-  const results = await Promise.allSettled(names.map((n) => SOURCES[n]()));
+  // This deployment's own address, so /api/jooble is read through the CDN cache.
+  const host = req.headers?.['x-forwarded-host'] || req.headers?.host;
+  const proto = req.headers?.['x-forwarded-proto'] || (/^(?:localhost|127\.)/.test(host || '') ? 'http' : 'https');
+  const ctx = { origin: host ? `${proto}://${host}` : '' };
+  const results = await Promise.allSettled(names.map((n) => SOURCES[n](ctx)));
   const sources = names.map((name, i) => {
     const r = results[i];
     return r.status === 'fulfilled' ? { name, ok: true, count: r.value.length } : { name, ok: false, ...(r.reason?.setup ? { setup: true } : {}), error: String(r.reason?.message || r.reason).slice(0, 80) };
