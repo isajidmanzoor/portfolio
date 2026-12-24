@@ -176,6 +176,13 @@ input[type="date"]{color-scheme:dark;}
 .lj-live.off b{color:var(--text-dimmer);}
 @keyframes livePulse{0%{box-shadow:0 0 0 0 rgba(126,224,160,.55);}70%{box-shadow:0 0 0 7px rgba(126,224,160,0);}100%{box-shadow:0 0 0 0 rgba(126,224,160,0);}}
 @media (prefers-reduced-motion: reduce){.lj-live .dot{animation:none;}}
+.lj-find{font-size:12.5px;line-height:1.5;color:var(--text-dimmer);margin:-4px 0 8px;font-variant-numeric:tabular-nums;}
+.lj-find .dot{display:inline-block;vertical-align:1px;margin-right:7px;width:8px;height:8px;border-radius:50%;background:var(--accent);animation:livePulse 2s infinite;}
+.lj-find button{background:none;border:0;padding:0 0 0 4px;font:inherit;color:var(--accent);cursor:pointer;text-decoration:underline;text-underline-offset:2px;}
+.lj-find button:hover{color:var(--text);}
+.from-site{color:var(--text-dimmer);font-weight:400;}
+/* A long address wraps inside its button instead of widening the card on phones. */
+.lj-actions .btn[data-act="email"]{display:inline-block;white-space:normal;overflow-wrap:anywhere;text-align:left;max-width:100%;min-width:0;}
 .lj-newbar{position:sticky;top:10px;z-index:6;display:block;margin:0 auto 12px;padding:8px 16px;border-radius:999px;border:1px solid var(--green);background:var(--panel);color:var(--green);font:inherit;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.35);max-width:100%;}
 .lj-newbar:hover{background:var(--panel-alt);}
 .sources{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;}
@@ -548,12 +555,13 @@ kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--border);border
         <label class="toggle" title="Only jobs that accept applicants living in Pakistan. Most remote boards limit many roles to the US or Europe, so this list is shorter and changes more slowly."><input type="checkbox" id="fPk"> Open to Pakistan <b class="cnt" data-cnt="fPk"></b></label>
         <label class="toggle age" title="When the job was posted"><span aria-hidden="true">Posted</span><select id="fAge" aria-label="Posted"><option value="0">Any time</option><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option></select></label>
         <label class="toggle"><input type="checkbox" id="fSenior"> Hide senior/lead <b class="cnt" data-cnt="fSenior"></b></label>
-        <label class="toggle" title="Jobs whose official post lists an email address"><input type="checkbox" id="fEmail"> Has email <b class="cnt" data-cnt="fEmail"></b></label>
+        <label class="toggle" title="Jobs whose post lists an email address, or whose company publishes a hiring email on its own website"><input type="checkbox" id="fEmail"> Has email <b class="cnt" data-cnt="fEmail"></b></label>
       </div>
       <div class="lj-cats" id="ljCats" role="group" aria-label="Job field"></div>
       <div class="lj-elsewhere" id="ljElsewhere"></div>
       <div class="lj-status" id="ljStatus" role="status">Loading live listings…</div>
       <div class="lj-live" id="ljLive" hidden></div>
+      <div class="lj-find" id="ljFind" role="status" hidden></div>
       <details class="src-wrap" id="ljSrcWrap"><summary id="ljSrcSum">Where these jobs come from</summary><div class="sources" id="ljSources"></div></details>
       <button class="lj-newbar" type="button" id="ljNewBar" hidden></button>
       <div class="lj-list" id="ljList"></div>
@@ -1687,7 +1695,7 @@ function jobsFor(st) {
   if (st.fPk) list = list.filter((j) => j.openToPK);
   if (st.age) list = list.filter((j) => j.posted >= trueNow() - st.age * DAY);
   if (st.fSenior) list = list.filter((j) => !SENIOR.test(j.title));
-  if (st.fEmail) list = list.filter((j) => j.contacts?.length);
+  if (st.fEmail) list = list.filter((j) => j.contacts?.length || foundFor(j)?.emails?.length);
   if (st.cat) list = list.filter((j) => jobCat(j) === st.cat);
   if (st.q) list = list.filter((j) => `${j.title} ${j.company} ${j.location} ${jobCat(j)} ${(j.skills || []).join(' ')} ${(j.tags || []).join(' ')} ${j.summary}`.toLowerCase().includes(st.q));
   return list;
@@ -1804,6 +1812,7 @@ function emptyHelp() {
 
 function renderLive() {
   if (!live.loaded) return;
+  scheduleAutoFind();
   const d = live.data;
   $('#ljMine').innerHTML = !prof.field && !mySkills().length
     ? 'Tip: add your field and skills in <a href="#profile" style="color:var(--accent);">Profile</a> — Live Jobs then opens on your field and puts jobs that need your skills first.'
@@ -1863,7 +1872,7 @@ function renderLive() {
       <div class="lj-actions">
         <a class="btn primary small" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">View &amp; apply ↗</a>
         <button class="btn small" type="button" data-act="save" ${inTracker ? 'disabled' : ''}>${inTracker ? 'In tracker ✓' : 'Save to tracker'}</button>
-        ${j.contacts?.length ? `<button class="btn small" type="button" data-act="email" title="Email address published in the job post">✉ Email ${esc(j.contacts[0])}</button>` : ''}
+        ${emailBtn(j)}
         <button class="btn small" type="button" data-act="write">Write message</button>
         <button class="btn small" type="button" data-act="hide">${hiddenJobs.has(j.id) ? 'Unhide' : 'Hide'}</button>
       </div>
@@ -1891,7 +1900,10 @@ $('#ljList').addEventListener('click', (e) => {
     renderLive();
   }
   if (btn.dataset.act === 'write') openGenerator({ company: job.company, role: job.title, jd: `${job.summary || ''}\nSkills: ${(job.skills || []).join(', ')}` });
-  if (btn.dataset.act === 'email') openCompose({ company: job.company, role: job.title, contacts: job.contacts, skills: job.skills || [], link: safeUrl(job.url), source: `Live Jobs (${job.source})` });
+  if (btn.dataset.act === 'email') {
+    const f = !job.contacts?.length && foundFor(job);
+    openCompose({ company: job.company, role: job.title, contacts: f ? f.emails : job.contacts, skills: job.skills || [], link: safeUrl(job.url), source: `Live Jobs (${job.source})${f ? ` · email from ${f.domain}` : ''}` });
+  }
   if (btn.dataset.act === 'hide') {
     const was = hiddenJobs.has(job.id);
     if (was) hiddenJobs.delete(job.id); else hiddenJobs.add(job.id);
@@ -2055,6 +2067,7 @@ async function checkLatest() {
   }
 }
 function newJobsArrived(added) {
+  scheduleAutoFind();
   const seen = new Set(store.get(SEEN_KEY, []));
   const fresh = added.filter((j) => !seen.has(j.url));
   fresh.forEach((j) => { live.newIds.add(j.id); live.pendingIds.add(j.id); });
@@ -3031,17 +3044,9 @@ async function findCompanyEmails() {
   const worker = async () => {
     while (next < names.length && !f.stop && $('#quickDlg').open) {
       const name = names[next++];
-      let r = null;
-      try {
-        const res = await fetch(`/api/contacts?company=${encodeURIComponent(name)}`, { headers: { Accept: 'application/json' } });
-        r = res.ok ? await res.json() : null;
-      } catch { r = null; }
+      const r = await lookupCompany(name);
       f.done++;
-      if (r) {
-        foundEmails[companyKey(name)] = { emails: (r.emails || []).slice(0, 3), domain: r.domain || null, kind: r.kind || null, reason: r.reason || '', at: Date.now() };
-        store.set(FOUND_KEY, foundEmails);
-        if (r.emails?.length && moveFound(name)) { f.hits++; renderQuick(); continue; }
-      }
+      if (r?.emails?.length && moveFound(name)) { f.hits++; renderQuick(); continue; }
       findRefresh();
     }
   };
@@ -3050,6 +3055,119 @@ async function findCompanyEmails() {
   if ($('#quickDlg').open) renderQuick();
   toast(`Company websites checked: ${f.hits} of ${f.done} publish an email for applications${f.hits ? ' — they’re in the email list, ready to send' : ''}.`);
 }
+
+// Asks /api/contacts for the hiring email a company publishes on its own website, and keeps the
+// answer in this browser (30 days with an email, 3 without).
+async function lookupCompany(name) {
+  let r = null;
+  try {
+    const res = await fetch(`/api/contacts?company=${encodeURIComponent(name)}`, { headers: { Accept: 'application/json' } });
+    r = res.ok ? await res.json() : null;
+  } catch { r = null; }
+  if (r) {
+    foundEmails[companyKey(name)] = { emails: (r.emails || []).slice(0, 3), domain: r.domain || null, kind: r.kind || null, reason: r.reason || '', at: Date.now() };
+    store.set(FOUND_KEY, foundEmails);
+  }
+  return r;
+}
+
+/* ---------------- automatic email lookup ---------------- */
+// Jobs in your field whose post gives no email: while Job Center is open, the company's own website
+// is checked for the email it publishes for applications (careers@, hr@, jobs@…, never guessed), in
+// the background, two companies at a time, up to 60 per round with a 2-minute rest between rounds.
+// New jobs from the live updates join the next round. Only for people who have set their field or
+// details, so a passing visitor's browser doesn't look up hundreds of companies.
+const AUTO_FIND_KEY = 'jc_auto_find', AUTO_BATCH = 60, AUTO_REST = 120e3;
+const autoFind = { running: false, stop: false, checked: 0, found: 0, total: 0, tried: new Set(), timer: null, nextAt: 0, restUntil: 0 };
+const autoFindOn = () => store.get(AUTO_FIND_KEY, true) !== false;
+const autoFindReady = () => live.loaded && (!!prof.field || profileReady());
+const inMyField = (j) => jobCat(j) === myField() || myMatch(j).length >= 2;
+const hasFound = (j) => !j.contacts?.length && !!foundFor(j)?.emails?.length;
+// Companies to look up: newest jobs first, open to Pakistan first; each company once.
+function autoFindNames() {
+  const seen = new Set(), out = [];
+  const list = live.jobs.filter((j) => !j.contacts?.length && j.company && !NOT_A_CO.test(j.company) && !hiddenJobs.has(j.id)
+    && !autoFind.tried.has(companyKey(j.company)) && !foundFor(j) && inMyField(j))
+    .sort((a, b) => (b.openToPK - a.openToPK) || (b.posted || 0) - (a.posted || 0));
+  for (const j of list) { const k = companyKey(j.company); if (!seen.has(k)) { seen.add(k); out.push(j.company); } }
+  return out;
+}
+function scheduleAutoFind(ms = 2500) {
+  renderAutoFind();
+  if (!autoFindOn() || !autoFindReady() || autoFind.running) return;
+  const at = Math.max(Date.now() + ms, autoFind.restUntil);
+  if (autoFind.timer && autoFind.nextAt <= at) return;
+  clearTimeout(autoFind.timer);
+  autoFind.nextAt = at;
+  autoFind.timer = setTimeout(() => { autoFind.timer = null; runAutoFind(); }, at - Date.now());
+}
+async function runAutoFind() {
+  if (autoFind.running || !autoFindOn() || !autoFindReady()) return;
+  const names = autoFindNames().slice(0, AUTO_BATCH);
+  if (!names.length) { renderAutoFind(); return; }
+  Object.assign(autoFind, { running: true, stop: false, checked: 0, found: 0, total: names.length });
+  renderAutoFind();
+  let next = 0;
+  const worker = async () => {
+    while (next < names.length && !autoFind.stop && autoFindOn()) {
+      const name = names[next++];
+      autoFind.tried.add(companyKey(name)); // a company whose lookup failed isn't asked again this visit
+      const r = await lookupCompany(name);
+      autoFind.checked++;
+      if (r?.emails?.length) { autoFind.found++; showFoundEmail(name); }
+      renderAutoFind();
+      await new Promise((res) => setTimeout(res, 600));
+    }
+  };
+  await Promise.all([worker(), worker()]);
+  autoFind.running = false;
+  autoFind.restUntil = Date.now() + AUTO_REST;
+  renderAutoFind();
+  if (autoFindOn() && !autoFind.stop && autoFindNames().length) scheduleAutoFind(AUTO_REST);
+}
+// A found email shows on that company's cards straight away, without redrawing the list.
+function showFoundEmail(name) {
+  const key = companyKey(name);
+  for (const card of document.querySelectorAll('#ljList .lj-card')) {
+    const j = live.jobs.find((x) => x.id === card.dataset.id);
+    if (!j || companyKey(j.company) !== key || card.querySelector('[data-act="email"]')) continue;
+    card.querySelector('[data-act="write"]')?.insertAdjacentHTML('beforebegin', emailBtn(j));
+  }
+  renderFilterCounts();
+  if ($('#fEmail').checked && currentView() === 'live' && nearTop()) renderLive();
+}
+function emailBtn(j) {
+  if (j.contacts?.length) return `<button class="btn small" type="button" data-act="email" title="Email address published in the job post">✉ Email ${esc(j.contacts[0])}</button>`;
+  const f = foundFor(j), to = f && applyAddr(f.emails, new Set());
+  return to ? `<button class="btn small" type="button" data-act="email" title="The hiring email ${esc(j.company)} publishes on its own website (${esc(f.domain || '')})">✉ Email ${esc(to)} <span class="from-site">· from ${esc(f.domain || 'their site')}</span></button>` : '';
+}
+function renderAutoFind() {
+  const el = $('#ljFind');
+  if (!live.loaded || !autoFindReady()) { el.hidden = true; return; }
+  el.hidden = false;
+  const field = myField();
+  const mine = live.jobs.filter((j) => !hiddenJobs.has(j.id) && inMyField(j));
+  const listed = mine.filter((j) => j.contacts?.length).length, fromSite = mine.filter(hasFound).length, total = listed + fromSite;
+  const jobs = `${total} ${esc(field)} job${total === 1 ? '' : 's'} with an email to apply to`;
+  if (!autoFindOn()) {
+    el.innerHTML = `✉ ${jobs} · automatic email lookup is paused <button type="button" data-af="on">Turn on</button>`;
+  } else if (autoFind.running) {
+    el.innerHTML = `<span class="dot"></span>Looking up hiring emails on company websites for your ${esc(field)} jobs… ${autoFind.checked} of ${autoFind.total} checked · ${autoFind.found} found <button type="button" data-af="off">Pause</button>`;
+  } else {
+    const left = autoFindNames().length;
+    el.innerHTML = `✉ ${jobs} (${listed} in the post, ${fromSite} found on company websites)${left ? ` · ${left} more compan${left === 1 ? 'y' : 'ies'} to check soon` : ''} <button type="button" data-af="show">Show them</button> <button type="button" data-af="off">Pause lookup</button>`;
+  }
+}
+$('#ljFind').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-af]');
+  if (!b) return;
+  if (b.dataset.af === 'off') { store.set(AUTO_FIND_KEY, false); autoFind.stop = true; clearTimeout(autoFind.timer); autoFind.timer = null; renderAutoFind(); }
+  else if (b.dataset.af === 'on') { store.set(AUTO_FIND_KEY, true); autoFind.restUntil = 0; scheduleAutoFind(100); }
+  else if (b.dataset.af === 'show') {
+    live.cat = myField(); $('#fEmail').checked = true; live.limit = PAGE; savePrefs(); renderLive();
+    $('#ljList').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+});
 
 async function sendQuickMail() {
   if (quick.running || !canSend()) return;
