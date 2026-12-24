@@ -165,6 +165,9 @@ input[type="date"]{color-scheme:dark;}
 .cat.on b{color:var(--accent);}
 .lj-tag.cat-tag{color:var(--text);border-color:var(--text-dimmer);}
 .lj-tag.fresh{color:var(--accent);border-color:var(--accent);}
+.lj-elsewhere{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:12px;font-size:12px;color:var(--text-dimmer);}
+.lj-elsewhere .lbl{margin-right:2px;}
+.lj-elsewhere .why{flex-basis:100%;font-size:11.5px;}
 .lj-status{color:var(--text-dimmer);font-size:12.5px;margin-bottom:6px;}
 .sources{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;}
 .src{font-family:var(--mono);font-size:10px;border-radius:8px;padding:1px 7px;border:1px solid var(--border);color:var(--text-dimmer);}
@@ -448,6 +451,7 @@ dialog::backdrop{background:rgba(5,7,10,.7);}
         <label class="toggle" title="Jobs whose official post lists an email address"><input type="checkbox" id="fEmail"> Has email <b class="cnt" data-cnt="fEmail"></b></label>
       </div>
       <div class="lj-cats" id="ljCats" role="group" aria-label="Job field"></div>
+      <div class="lj-elsewhere" id="ljElsewhere"></div>
       <div class="lj-status" id="ljStatus" role="status">Loading live listings…</div>
       <div class="sources" id="ljSources"></div>
       <div class="lj-list" id="ljList"></div>
@@ -1267,6 +1271,36 @@ function renderFilterCounts() {
   $('#ljCats').innerHTML = cats.length ? `<button type="button" class="cat${st.cat ? '' : ' on'}" data-cat="">All jobs<b>${base.length}</b></button>` +
     cats.map(([name, n]) => `<button type="button" class="cat${st.cat === name ? ' on' : ''}" data-cat="${esc(name)}">${esc(name)}<b>${n}</b></button>`).join('') : '';
 }
+// LinkedIn, Upwork, Indeed and Rozee don't let other sites copy their listings (LinkedIn and
+// Upwork have no public job feed, and their terms forbid scraping), so these open the same
+// search on their own sites: the search box text, else the chosen field, with the "Posted"
+// window where the site supports one, newest first.
+const FIELD_QUERY = {
+  'QA & Testing': 'QA engineer', SEO: 'SEO', Development: 'developer', Marketing: 'digital marketing', Design: 'graphic designer',
+  'Data & AI': 'data analyst', Sales: 'sales', 'Customer Support': 'customer support', 'Content & Writing': 'content writer',
+  'Product & Project': 'project manager', 'HR & Recruiting': 'HR', 'Finance & Accounting': 'accountant', 'Admin & Operations': 'virtual assistant',
+  'DevOps, Cloud & Security': 'devops', 'AI training & rating': 'AI trainer', Healthcare: 'healthcare', Education: 'teacher', Legal: 'legal',
+  'Engineering (non-software)': 'engineer',
+};
+function elsewhereLinks(st) {
+  const q = $('#ljSearch').value.trim() || FIELD_QUERY[st.cat] || '';
+  const tpr = { 1: 'r86400', 7: 'r604800', 14: 'r2592000', 30: 'r2592000' }[st.age];
+  const qs = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v)).toString();
+  return { q, links: [
+    ['LinkedIn · Pakistan', `https://www.linkedin.com/jobs/search/?${qs({ keywords: q, location: 'Pakistan', f_TPR: tpr, sortBy: 'DD' })}`],
+    ['LinkedIn · Remote', `https://www.linkedin.com/jobs/search/?${qs({ keywords: q, location: 'Worldwide', f_WT: '2', f_TPR: tpr, sortBy: 'DD' })}`],
+    ['Upwork', `https://www.upwork.com/nx/search/jobs/?${qs({ q, sort: 'recency' })}`],
+    ['Indeed PK', `https://pk.indeed.com/jobs?${qs({ q, l: 'Pakistan', fromage: { 1: '1', 7: '7', 14: '14', 30: '14' }[st.age], sort: 'date' })}`],
+    ['Rozee.pk', q ? `https://www.rozee.pk/job/jsearch/q/${encodeURIComponent(q.replace(/\s+/g, '-'))}` : 'https://www.rozee.pk/'],
+  ] };
+}
+function renderElsewhere() {
+  const { q, links } = elsewhereLinks(curState());
+  $('#ljElsewhere').innerHTML = `<span class="lbl">Also search${q ? ` “${esc(q)}”` : ''} on</span>` +
+    links.map(([label, url]) => `<a class="btn small" href="${esc(url)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`).join('') +
+    '<span class="why">LinkedIn and Upwork don’t allow other sites to copy their jobs, so these open the same search on their sites (sign in there to see all of it).</span>';
+}
+
 $('#ljCats').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-cat]');
   if (!b) return;
@@ -1305,6 +1339,7 @@ function renderLive() {
   const d = live.data;
   const list = filteredJobs();
   renderFilterCounts();
+  renderElsewhere();
   const ok = d.sources.filter((s) => s.ok), active = d.sources.filter((s) => !s.setup);
   const today = live.jobs.filter((j) => j.posted >= Date.now() - DAY).length;
   $('#ljStatus').textContent = `${list.length} of ${live.jobs.length} jobs shown · ${today} posted in the last 24 hours · ${d.totalScanned} listings scanned from ${ok.length} of ${active.length} sources · updated ${ago(d.updated)}`;
