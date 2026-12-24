@@ -441,6 +441,13 @@ const SOURCES = {
   'Hacker News': hackerNews, Dribbble: dribbble, Arbeitnow: arbeitnow, Jooble: jooble,
 };
 
+// The newest jobs only, for /api/latest (read about once a minute): one request per board, to
+// the feed that lists that board's newest jobs.
+export const LATEST = {
+  Himalayas: himalayasFeed, 'We Work Remotely': weworkremotely, Jobicy: jobicyFeed, RemoteOK: remoteok,
+  'Real Work From Anywhere': realWorkFromAnywhere, 'Remote First Jobs': remoteFirstJobs, NoDesk: nodesk, 'Working Nomads': workingNomads, Remotive: remotive,
+};
+
 function hashId(s) {
   let h = 0;
   for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0;

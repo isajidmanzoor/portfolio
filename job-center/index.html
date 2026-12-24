@@ -169,6 +169,15 @@ input[type="date"]{color-scheme:dark;}
 .lj-elsewhere .lbl{margin-right:2px;}
 .lj-elsewhere .why{flex-basis:100%;font-size:11.5px;}
 .lj-status{color:var(--text-dimmer);font-size:12.5px;margin-bottom:6px;}
+.lj-live{font-size:12.5px;line-height:1.5;color:var(--text-dimmer);margin-bottom:8px;font-variant-numeric:tabular-nums;}
+.lj-live b{color:var(--green);font-weight:600;}
+.lj-live .dot{display:inline-block;vertical-align:1px;margin-right:7px;width:8px;height:8px;border-radius:50%;background:var(--green);animation:livePulse 2s infinite;}
+.lj-live.off .dot{background:var(--text-dimmer);animation:none;}
+.lj-live.off b{color:var(--text-dimmer);}
+@keyframes livePulse{0%{box-shadow:0 0 0 0 rgba(126,224,160,.55);}70%{box-shadow:0 0 0 7px rgba(126,224,160,0);}100%{box-shadow:0 0 0 0 rgba(126,224,160,0);}}
+@media (prefers-reduced-motion: reduce){.lj-live .dot{animation:none;}}
+.lj-newbar{position:sticky;top:10px;z-index:6;display:block;margin:0 auto 12px;padding:8px 16px;border-radius:999px;border:1px solid var(--green);background:var(--panel);color:var(--green);font:inherit;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.35);max-width:100%;}
+.lj-newbar:hover{background:var(--panel-alt);}
 .sources{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;}
 .src-wrap summary{cursor:pointer;font-size:12.5px;color:var(--text-dimmer);margin-bottom:8px;width:max-content;max-width:100%;}
 .src-wrap:not([open]){margin-bottom:12px;}
@@ -506,7 +515,7 @@ details[open] > .profile-sum::after{content:'Close ▴';}
     <!-- LIVE JOBS -->
     <section class="view" id="view-live" hidden>
       <h1 tabindex="-1">Live Jobs</h1>
-      <p class="sub">Jobs of every kind from 12 job boards, 40 company career pages (Zameen, Motive, Careem, Devsinc, Educative, Canonical…), Hacker News and Pakistani job sites, refreshed every 15 minutes. <b>1.</b> Pick your field below · <b>2.</b> filter if you like · <b>3.</b> press <b>⚡ Quick apply</b> to apply to all of them.</p>
+      <p class="sub">Jobs of every kind from 12 job boards, 40 company career pages (Zameen, Motive, Careem, Devsinc, Educative, Canonical…), Hacker News and Pakistani job sites. <b>Live:</b> new jobs appear here by themselves within about a minute of being posted. <b>1.</b> Pick your field below · <b>2.</b> filter if you like · <b>3.</b> press <b>⚡ Quick apply</b> to apply to all of them.</p>
       <p class="lj-mine" id="ljMine"></p>
       <div class="toolbar">
         <input type="search" id="ljSearch" placeholder="Search (e.g. seo, react, playwright, lahore)" aria-label="Search jobs">
@@ -526,7 +535,9 @@ details[open] > .profile-sum::after{content:'Close ▴';}
       <div class="lj-cats" id="ljCats" role="group" aria-label="Job field"></div>
       <div class="lj-elsewhere" id="ljElsewhere"></div>
       <div class="lj-status" id="ljStatus" role="status">Loading live listings…</div>
+      <div class="lj-live" id="ljLive" hidden></div>
       <details class="src-wrap" id="ljSrcWrap"><summary id="ljSrcSum">Where these jobs come from</summary><div class="sources" id="ljSources"></div></details>
+      <button class="lj-newbar" type="button" id="ljNewBar" hidden></button>
       <div class="lj-list" id="ljList"></div>
       <div class="more"><button class="btn" type="button" id="ljMore" hidden></button> <button class="btn small" type="button" id="ljShowHidden" hidden></button></div>
     </section>
@@ -576,7 +587,7 @@ details[open] > .profile-sum::after{content:'Close ▴';}
 
       <div class="panel alert-card">
         <h3>Browser notifications</h3>
-        <p id="notifText">Checks Live Jobs every 5 minutes while this page is open in a tab, and notifies you about new good matches in your field (from your Profile; respects the “Open to Pakistan” filter).</p>
+        <p id="notifText">Checks for new jobs every 30 seconds while this page is open in a tab (about once a minute when the tab is in the background), and notifies you about new good matches in your field (from your Profile; respects the “Open to Pakistan” filter).</p>
         <div class="form-actions"><button class="btn primary" type="button" id="notifToggle">Turn on notifications</button><span class="error" id="notifMsg" role="status"></span></div>
       </div>
 
@@ -826,7 +837,8 @@ function route() {
   document.querySelectorAll('.nav a').forEach((a) => { if (a.dataset.view === v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   $('#main').scrollTop = 0;
   if (v === 'home') renderHome();
-  if (v === 'live') { markLiveSeen(); if (!live.loaded && !live.loading) loadLive(); }
+  // Opening Live Jobs shows what arrived while you were elsewhere.
+  if (v === 'live') { markLiveSeen(); if (live.loaded) renderLive(); else if (!live.loading) loadLive(); }
   if (v === 'profile' || v === 'generate') renderSetup();
   document.title = (v === 'live' && live.unread ? `(${live.unread}) ` : '') + 'Job Center — Sajid Manzoor';
 }
@@ -1571,7 +1583,9 @@ const PREFS_KEY = 'jc_live_prefs';
 // Bumped when many new sources are added, so their jobs aren't all flagged "new" on the next visit.
 const ALL_KINDS_KEY = 'jc_seen_sources_2026_12';
 const PAGE = 50;
-const live = { jobs: [], data: null, loaded: false, loading: false, unread: 0, showHidden: false, newIds: new Set(), cat: '', limit: PAGE };
+const live = { jobs: [], data: null, loaded: false, loading: false, unread: 0, showHidden: false, newIds: new Set(), cat: '', limit: PAGE,
+  // Live updates: the last /api/latest reply, new jobs not shown at the top yet, and when it was checked.
+  latest: [], pendingIds: new Set(), checkedAt: 0, boardsAt: 0, checking: false, liveOk: null, fullAt: 0 };
 let hiddenJobs = new Set(store.get(HIDDEN_KEY, []));
 
 // Saved filters. Version 2: every job shows until a filter is chosen (older saves had
@@ -1762,6 +1776,10 @@ function renderLive() {
     const qa = live.jobs.filter((j) => j.source === s.name), pk = qa.filter((j) => j.openToPK).length;
     return `<span class="src ${s.ok ? 'ok' : 'down'}" title="${esc(s.ok ? `${s.count} listings scanned · ${qa.length} jobs kept · ${pk} open to Pakistan${s.detail ? ` · ${s.detail}` : ''}` : `Unavailable: ${s.error}`)}">${s.ok ? '✓' : '✕'} ${esc(s.name)}${s.ok ? ` ${qa.length}${$('#fPk').checked ? ` · ${pk} PK` : ''}` : ''}</span>`;
   }).join('');
+  // Newest first and at the top of the page: the new jobs are in view, so the bar isn't needed.
+  if ($('#ljSort').value === 'new' && nearTop()) live.pendingIds.clear();
+  renderNewBar();
+  renderLiveClock();
   const hiddenCount = live.jobs.filter((j) => hiddenJobs.has(j.id)).length;
   const sh = $('#ljShowHidden');
   sh.hidden = !hiddenCount && !live.showHidden;
@@ -1866,10 +1884,12 @@ async function loadLive(fresh) {
     if (firstAllKinds) { data.jobs.forEach((j) => seen.add(j.url)); store.set(SEEN_KEY, [...seen].slice(-8000)); store.set(ALL_KINDS_KEY, true); }
     // First visit: nothing is "new" yet; afterwards, jobs never seen in this browser are.
     live.newIds = new Set(seen.size && !firstAllKinds ? data.jobs.filter((j) => !seen.has(j.url)).map((j) => j.id) : []);
-    live.jobs = data.jobs; live.data = data; live.loaded = true;
+    live.jobs = data.jobs; live.data = data; live.loaded = true; live.fullAt = Date.now();
+    mergeJobs(live.latest);
     renderLive();
     renderHome();
     if (currentView() === 'live') markLiveSeen(); else setUnread(live.newIds.size);
+    setTimeout(checkLatest, 300);
   } catch {
     $('#ljStatus').textContent = 'Could not reach the live jobs feed — check your connection and press Refresh.';
   } finally {
@@ -1896,7 +1916,7 @@ function setUnread(n) {
 /* ---------------- notifications ---------------- */
 const NOTIF_KEY = 'jc_notif_enabled';
 const canNotify = 'Notification' in window;
-let notifTimer = null, swReg = null;
+let swReg = null;
 if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('/job-center/sw.js', { scope: '/job-center/' }).then((r) => { swReg = r; }).catch(() => {});
 }
@@ -1914,7 +1934,7 @@ async function checkForNewJobs() {
     const data = await fetchJobs(false);
     const seen = new Set(store.get(SEEN_KEY, []));
     const good = qaJobs(data.jobs).filter((j) => !seen.has(j.url) && (j.score >= 60 || myMatch(j).length >= 2) && (!$('#fPk').checked || j.openToPK) && !hiddenJobs.has(j.id));
-    if (live.loaded) { live.jobs = data.jobs; live.data = data; data.jobs.filter((j) => !seen.has(j.url)).forEach((j) => live.newIds.add(j.id)); renderLive(); renderHome(); }
+    if (live.loaded) { live.jobs = data.jobs; live.data = data; live.fullAt = Date.now(); mergeJobs(live.latest); data.jobs.filter((j) => !seen.has(j.url)).forEach((j) => live.newIds.add(j.id)); renderLive(); renderHome(); }
     if (currentView() === 'live' && !document.hidden) { markLiveSeen(); return; }
     setUnread(live.loaded ? live.newIds.size : good.length);
     if (good.length) {
@@ -1925,27 +1945,112 @@ async function checkForNewJobs() {
     }
   } catch { /* offline: try again next round */ }
 }
-function startPolling() { stopPolling(); notifTimer = setInterval(checkForNewJobs, 5 * 60 * 1000); }
-function stopPolling() { if (notifTimer) clearInterval(notifTimer); notifTimer = null; }
 function refreshNotifUi() {
   const btn = $('#notifToggle');
   if (!canNotify) { btn.disabled = true; btn.textContent = 'Not supported in this browser'; $('#notifMsg').textContent = 'Use the email alerts below instead.'; return; }
   if (Notification.permission === 'denied') { btn.disabled = true; btn.textContent = 'Blocked in browser settings'; $('#notifMsg').textContent = 'Allow notifications for this site in the browser settings, then reload.'; return; }
   btn.textContent = notifOn() ? 'Turn off notifications' : 'Turn on notifications';
   btn.classList.toggle('primary', !notifOn());
-  $('#notifMsg').textContent = notifOn() ? 'On — checking every 5 minutes while this page is open.' : '';
+  $('#notifMsg').textContent = notifOn() ? 'On — checking every 30 seconds while this page is open (about once a minute in the background).' : '';
 }
 $('#notifToggle').addEventListener('click', async () => {
-  if (notifOn()) { store.set(NOTIF_KEY, false); stopPolling(); refreshNotifUi(); return; }
+  if (notifOn()) { store.set(NOTIF_KEY, false); refreshNotifUi(); return; }
   const perm = await Notification.requestPermission();
   if (perm === 'granted') {
     store.set(NOTIF_KEY, true);
-    startPolling();
     await notify('Job alerts are on ✅', `You will be notified about new ${myField()} jobs that match you while this page is open.`);
   }
   refreshNotifUi();
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && currentView() === 'live') markLiveSeen(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if (currentView() === 'live') markLiveSeen();
+  // Back to the tab: check straight away instead of waiting for the next round.
+  if (Date.now() - live.checkedAt > LATEST_EVERY) checkLatest();
+  if (live.loaded && Date.now() - live.fullAt > FULL_EVERY) checkForNewJobs();
+});
+
+/* ---------------- live updates ---------------- */
+// /api/latest holds the jobs posted in the last few hours, read from each board's "newest jobs"
+// feed about once a minute (Vercel's CDN shares one reading among everyone). The page asks for it
+// every 30 seconds and adds new jobs to the list without a reload; the full list (/api/jobs, every
+// board and company page) refreshes every 15 minutes. Browsers slow timers in background tabs to
+// about once a minute, which is still enough for notifications.
+const LATEST_EVERY = 30e3, FULL_EVERY = 15 * 60e3;
+// The page scrolls inside <main>, not the window.
+function nearTop() { return ($('#main')?.scrollTop || 0) < 400; }
+const jobKey = (j) => `${lc(j.title).replace(/[^a-z0-9]+/g, '')}|${lc(j.company).replace(/[^a-z0-9]+/g, '')}`;
+// Adds the jobs the list doesn't have yet (same link, or same title at the same company), at the top.
+function mergeJobs(list) {
+  if (!list?.length) return [];
+  const urls = new Set(live.jobs.map((j) => j.url)), keys = new Set(live.jobs.map(jobKey));
+  const add = list.filter((j) => !urls.has(j.url) && !keys.has(jobKey(j)));
+  if (add.length) live.jobs = [...add, ...live.jobs];
+  return add;
+}
+async function checkLatest() {
+  if (!live.loaded || live.loading || live.checking) return;
+  live.checking = true;
+  try {
+    const res = await fetch('/api/latest', { headers: { Accept: 'application/json' } });
+    const d = await res.json().catch(() => null);
+    if (!d || !Array.isArray(d.jobs)) throw new Error(`HTTP ${res.status}`);
+    live.checkedAt = Date.now(); live.boardsAt = d.updated || 0; live.liveOk = true; live.latest = d.jobs;
+    const added = mergeJobs(d.jobs);
+    if (added.length) newJobsArrived(added);
+  } catch {
+    live.liveOk = false; live.checkedAt = Date.now();
+  } finally {
+    live.checking = false;
+    renderLiveClock();
+  }
+}
+function newJobsArrived(added) {
+  const seen = new Set(store.get(SEEN_KEY, []));
+  const fresh = added.filter((j) => !seen.has(j.url));
+  fresh.forEach((j) => { live.newIds.add(j.id); live.pendingIds.add(j.id); });
+  const watching = currentView() === 'live' && !document.hidden;
+  // Redraw only near the top of the page, so the list doesn't move under someone reading it.
+  if (currentView() === 'live' && nearTop()) renderLive(); else { renderFilterCounts(); renderNewBar(); }
+  renderHome();
+  if (watching) { markLiveSeen(); return; }
+  setUnread(live.newIds.size);
+  const good = qaJobs(fresh).filter((j) => (j.score >= 60 || myMatch(j).length >= 2) && (!$('#fPk').checked || j.openToPK) && !hiddenJobs.has(j.id));
+  if (good.length && notifOn()) {
+    good.forEach((j) => seen.add(j.url));
+    store.set(SEEN_KEY, [...seen].slice(-8000));
+    notify(good.length === 1 ? `New ${myField()} job: ${good[0].title}` : `${good.length} new ${myField()} jobs match you`,
+      good.length === 1 ? `${good[0].company} · ${good[0].location || 'Remote'} · posted ${ago(good[0].posted)}` : good.slice(0, 3).map((j) => `${j.title} (${j.company})`).join(', '));
+  }
+}
+// "↑ 3 new jobs just posted": counts only the new jobs that pass the filters in use.
+function renderNewBar() {
+  const n = live.pendingIds.size ? filteredJobs().filter((j) => live.pendingIds.has(j.id)).length : 0;
+  const bar = $('#ljNewBar');
+  bar.hidden = !n;
+  if (n) bar.textContent = `↑ ${n} new job${n === 1 ? '' : 's'} just posted — show newest first`;
+}
+$('#ljNewBar').addEventListener('click', () => {
+  live.pendingIds.clear();
+  $('#ljSort').value = 'new';
+  live.limit = PAGE; savePrefs(); renderLive();
+  $('#ljList').scrollIntoView({ block: 'start', behavior: 'smooth' });
+});
+// The live line, redrawn every second while Live Jobs is on screen.
+const secsAgo = (t) => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 2 ? 'just now' : s < 90 ? `${s}s ago` : ago(t); };
+function renderLiveClock() {
+  const el = $('#ljLive');
+  if (!live.loaded || !live.checkedAt) { el.hidden = true; return; }
+  el.hidden = false;
+  el.classList.toggle('off', live.liveOk === false);
+  const newest = live.latest.reduce((m, j) => Math.max(m, j.posted || 0), 0);
+  el.innerHTML = live.liveOk === false
+    ? `<span class="dot"></span><b>Live updates paused</b> · no connection to the jobs feed, trying again every 30 seconds · last try ${secsAgo(live.checkedAt)}`
+    : `<span class="dot"></span><b>Live</b> · new jobs appear by themselves · checked ${secsAgo(live.checkedAt)}${live.boardsAt ? ` · boards read ${secsAgo(live.boardsAt)}` : ''}${newest ? ` · newest job posted ${ago(newest)}` : ''}`;
+}
+setInterval(() => { if (currentView() === 'live' && !document.hidden) renderLiveClock(); }, 1000);
+setInterval(() => { if (!document.hidden || notifOn()) checkLatest(); }, LATEST_EVERY);
+setInterval(() => { if (live.loaded && !live.loading && (!document.hidden || notifOn()) && Date.now() - live.fullAt >= FULL_EVERY) checkForNewJobs(); }, 60e3);
 
 /* ---------------- email applications ---------------- */
 // Emails come only from the official job post (or what the owner types); nothing is guessed.
@@ -3210,7 +3315,6 @@ loadCv();
 checkMail();
 renderTracker();
 refreshNotifUi();
-if (notifOn()) startPolling();
 route();
 // Fetch in the background so the Live Jobs badge can show new jobs.
 if (!live.loaded && !live.loading) loadLive();
