@@ -283,6 +283,7 @@ details[open] > .profile-sum::after{content:'Close ▴';}
 .qa-sec h3{font-size:14px;margin:0;font-family:var(--sans);}
 .qa-sec p{font-size:12.5px;color:var(--text-dim);}
 .qa-sec p.qa-warn{color:var(--amber);}
+.qa-found{color:var(--accent);}
 .qa-prev{white-space:pre-wrap;font-family:var(--sans);font-size:12px;color:var(--text-dim);background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-top:6px;max-height:220px;overflow:auto;}
 .qa-list{list-style:none;display:flex;flex-direction:column;gap:6px;max-height:320px;overflow:auto;}
 .qa-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;font-size:13px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);}
@@ -2159,7 +2160,19 @@ $('#emailGenBtn').addEventListener('click', () => {
 // go in a list to open, apply and tick off: other sites don't let a website fill in their forms.
 const QUICK_DAILY = 25;
 let SEND_GAP_MS = 8000;
-const quick = { mail: [], site: [], skipped: 0, running: false, stop: false, siteShown: 30 };
+const quick = { mail: [], site: [], skipped: 0, running: false, stop: false, siteShown: 30, find: null };
+// Emails found on companies' own websites (/api/contacts), kept in this browser: a company with
+// an email for 30 days, one without for 3, so Find emails doesn't ask about it again each time.
+const FOUND_KEY = 'jc_found_emails';
+const companyKey = (c) => String(c || '').toLowerCase().replace(/\s+/g, ' ').trim();
+let foundEmails = store.get(FOUND_KEY, {});
+function foundFor(job) {
+  const f = foundEmails[companyKey(job.company)];
+  return f && Date.now() - f.at < (f.emails?.length ? 30 : 3) * 864e5 ? f : null;
+}
+// An address that suits an application, not already emailed.
+const applyAddr = (list, used) => (list || []).map((e) => String(e).toLowerCase())
+  .find((e) => EMAIL_OK.test(e) && !NOT_CONTACT.test(e) && !NOT_FOR_APPLYING.test(e.split('@')[0]) && !used.has(e));
 const mailsLeftToday = () => { const c = store.get('jc_mail_count', {}); return Math.max(0, QUICK_DAILY - (c.day === today() ? c.n : 0)); };
 const canSend = () => sendMode() !== 'manual';
 // Addresses a post lists for other things (disability accommodations, payroll, privacy…).
@@ -2186,11 +2199,15 @@ function openQuick() {
     const shown = filteredJobs();
     const used = emailedAddrs();
     quick.mail = []; quick.site = []; quick.skipped = 0; quick.siteShown = 30;
+    if (!quick.find?.running) quick.find = null;
     for (const j of shown) {
       if (tracked(j)) { quick.skipped++; continue; }
-      const to = (j.contacts || []).map((e) => String(e).toLowerCase()).find((e) => EMAIL_OK.test(e) && !NOT_CONTACT.test(e) && !NOT_FOR_APPLYING.test(e.split('@')[0]));
-      if (to && used.has(to)) { quick.skipped++; continue; }
-      if (to) { used.add(to); quick.mail.push({ job: j, to, state: 'ready' }); } else if (safeUrl(j.url)) quick.site.push({ job: j, state: 'ready' });
+      const listed = (j.contacts || []).map((e) => String(e).toLowerCase()).find((e) => EMAIL_OK.test(e) && !NOT_CONTACT.test(e) && !NOT_FOR_APPLYING.test(e.split('@')[0]));
+      if (listed && used.has(listed)) { quick.skipped++; continue; }
+      if (listed) { used.add(listed); quick.mail.push({ job: j, to: listed, state: 'ready' }); continue; }
+      const f = !listed && foundFor(j);
+      const to = f && applyAddr(f.emails, used);
+      if (to) { used.add(to); quick.mail.push({ job: j, to, state: 'ready', found: { domain: f.domain, kind: f.kind } }); } else if (safeUrl(j.url)) quick.site.push({ job: j, state: 'ready' });
     }
   }
   renderQuick();
@@ -2209,7 +2226,7 @@ function quickMailHead() {
   const btn = quick.running
     ? `<button class="btn small" type="button" data-q="stop"${quick.stop ? ' disabled' : ''}>${quick.stop ? 'Stopping…' : 'Stop'}</button><span class="muted" style="font-size:12px;">Sending — keep this window open.</span>`
     : n ? `<button class="btn primary" type="button" data-q="send">Send ${n} email${n === 1 ? '' : 's'}${cv ? ' with your CV' : ''}</button>`
-      : `<span class="muted" style="font-size:12.5px;">${ready ? `Today’s ${QUICK_DAILY} are used up — open Quick apply tomorrow for the other ${ready}.` : 'All sent.'}</span>`;
+      : `<span class="muted" style="font-size:12.5px;">${ready ? `Today’s ${QUICK_DAILY} are used up — open Quick apply tomorrow for the other ${ready}.` : quick.mail.some((m) => m.state === 'sent') ? 'All sent.' : 'Nothing left to send.'}</span>`;
   return `<p>One click sends each one its own email — role, company and matching skills filled in${cv ? ', CV attached' : ''} — one every ${Math.round(SEND_GAP_MS / 1000)} seconds, from ${esc(sendFrom())}${sendMode() === 'gmail' && !gmail.email ? ' (the first time, Google asks you to allow it)' : ''}. Up to ${QUICK_DAILY} a day keeps your Gmail clear of spam flags${left < QUICK_DAILY ? ` (${left} left today)` : ''}.</p>
     ${cv ? '' : '<p class="qa-warn">No CV yet — upload it first so it goes with every email.</p>'}
     <div class="dlg-row">${btn}</div>`;
@@ -2217,11 +2234,14 @@ function quickMailHead() {
 const STATE_TXT = { ready: '', sending: 'sending…', sent: 'sent ✓', failed: '✕ failed', applied: 'applied ✓', skipped: 'skipped' };
 function mailRow(m, i) {
   const j = m.job;
-  const manual = !canSend() && m.state !== 'sent';
-  return `<li class="qa-row${m.state === 'sent' ? ' ok' : m.state === 'failed' ? ' bad' : ''}" data-row="m${i}">
+  const manual = !canSend() && m.state !== 'sent' && m.state !== 'skipped';
+  const from = m.found ? ` · <span class="qa-found">from ${esc(m.found.domain)}${m.found.kind === 'general' ? ' (general inbox)' : ''}</span>` : '';
+  const drop = m.state === 'ready' && !quick.running ? `<button class="btn small" type="button" data-q="drop" data-i="${i}" title="Don’t email this one">Remove</button>` : '';
+  return `<li class="qa-row${m.state === 'sent' ? ' ok' : m.state === 'failed' ? ' bad' : m.state === 'skipped' ? ' off' : ''}" data-row="m${i}">
     <span class="qa-t" title="${esc(j.title)}">${esc(j.title)}</span><span class="qa-st">${STATE_TXT[m.state]}</span>
-    <span class="qa-sub">${esc(j.company)} · ${esc(m.to)}${m.error ? ` — ${esc(m.error)}` : ''}</span>
-    ${manual ? `<div class="qa-acts"><button class="btn small primary" type="button" data-q="gmail" data-i="${i}">Open in Gmail ↗</button><button class="btn small" type="button" data-q="sentok" data-i="${i}">Sent ✓</button><a class="btn small" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">Job post ↗</a></div>` : ''}
+    <span class="qa-sub">${esc(j.company)} · ${esc(m.to)}${from}${m.error ? ` — ${esc(m.error)}` : ''}</span>
+    ${manual ? `<div class="qa-acts"><button class="btn small primary" type="button" data-q="gmail" data-i="${i}">Open in Gmail ↗</button><button class="btn small" type="button" data-q="sentok" data-i="${i}">Sent ✓</button><a class="btn small" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">Job post ↗</a>${drop}</div>`
+      : m.found && drop ? `<div class="qa-acts"><a class="btn small" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">Job post ↗</a><a class="btn small" href="https://${esc(m.found.domain)}" target="_blank" rel="noopener">${esc(m.found.domain)} ↗</a>${drop}</div>` : ''}
   </li>`;
 }
 function siteRow(s, i) {
@@ -2248,12 +2268,14 @@ function renderQuick() {
   const fields = new Set(quick.mail.filter((m) => m.state === 'ready').map((m) => jobCat(m.job)));
   const mixed = fields.size > 1 && !live.cat
     ? `<p class="qa-warn">These are jobs from ${fields.size} different fields (${esc([...fields].slice(0, 4).join(', '))}${fields.size > 4 ? '…' : ''}), and every email introduces you as ${esc(prof.headline || prof.name)}. Pick your field above Live Jobs first so each email fits the job.</p>` : '';
-  const mailSec = quick.mail.length ? `<section class="qa-sec"><h3>✉ ${quick.mail.length} take applications by email</h3>
+  const nFound = quick.mail.filter((m) => m.found).length;
+  const mailSec = quick.mail.length ? `<section class="qa-sec"><h3>✉ ${quick.mail.length} to apply by email${nFound ? ` <span class="muted" style="font-weight:500;font-size:12.5px;">(${nFound} found on company websites — check the address, Remove any that look wrong)</span>` : ''}</h3>
     ${mixed}<div id="qMailHead">${quickMailHead()}</div>
     <details><summary class="muted" style="cursor:pointer;font-size:12px;">Preview the email to ${esc(first.job.company)}</summary><div class="qa-prev">Subject: ${esc(prev.subject)}\n\n${esc(prev.text)}</div></details>
     <ul class="qa-list">${quick.mail.map(mailRow).join('')}</ul></section>` : '';
   const siteSec = quick.site.length ? `<section class="qa-sec"><h3>↗ ${quick.site.length} apply on the company’s site</h3>
     <p>Job sites don’t let other websites fill in their forms, and most have bot checks, so go through these here: open the job, apply (paste your details), then tick it off — it goes to your tracker as Applied.</p>
+    <div id="qFind">${findHead()}</div>
     <div class="dlg-row"><button class="btn small" type="button" data-q="copyme">Copy my details</button></div>
     <ul class="qa-list">${quick.site.slice(0, quick.siteShown).map(siteRow).join('')}</ul>
     ${quick.site.length > quick.siteShown ? `<button class="btn small" type="button" data-q="more">Show more (${quick.site.length - quick.siteShown} left)</button>` : ''}</section>` : '';
@@ -2268,6 +2290,67 @@ const quickHead = () => { const h = $('#qMailHead'); if (h) h.innerHTML = quickM
 async function quickPause(ms) {
   const end = Date.now() + ms;
   while (Date.now() < end && !quick.stop && $('#quickDlg').open) await new Promise((r) => setTimeout(r, 200));
+}
+
+// "Find emails": for jobs that only take applications on a site, ask /api/contacts whether the
+// company publishes a hiring email on its own website; those jobs move up to the email list.
+const NOT_A_CO = /^(?:company not listed|confidential|anonymous|undisclosed|private)/i;
+const FIND_BATCH = 40; // companies per click: each one means reading a few pages of its website
+const findable = () => [...new Map(quick.site.filter((s) => s.state === 'ready' && s.job.company && !NOT_A_CO.test(s.job.company) && !foundFor(s.job))
+  .map((s) => [companyKey(s.job.company), s.job.company])).values()];
+function findHead() {
+  const f = quick.find, left = findable().length;
+  if (f?.running) return `<div class="dlg-row"><span class="muted" style="font-size:12.5px;">Looking on company websites… ${f.done} of ${f.total} checked · ${f.hits} with an email</span><button class="btn small" type="button" data-q="findstop"${f.stop ? ' disabled' : ''}>${f.stop ? 'Stopping…' : 'Stop'}</button></div>`;
+  const done = f ? `<p class="muted" style="font-size:12.5px;">Checked ${f.done} compan${f.done === 1 ? 'y' : 'ies'}: ${f.hits ? `${f.hits} publish${f.hits === 1 ? 'es' : ''} an email for applications — those jobs moved up to the email list.` : 'none publish an email for applications.'}${f.done > f.hits ? ' The rest list none (or several companies share the name), so apply on their site.' : ''}</p>` : '';
+  const label = left > FIND_BATCH ? `the next ${FIND_BATCH} of ${left} companies` : `${left} compan${left === 1 ? 'y' : 'ies'}`;
+  return done + (left ? `<div class="dlg-row"><button class="btn small primary" type="button" data-q="find" style="white-space:normal;text-align:left;">Find emails on company websites (${label})</button><span class="muted" style="font-size:12px;">Only addresses the company itself publishes (careers@, hr@, jobs@ …), never guessed.</span></div>` : '');
+}
+const quickSource = (m) => `Live Jobs (${m.job.source}) · Quick apply${m.found ? ` · email from ${m.found.domain}` : ''}`;
+const findRefresh = () => { const el = $('#qFind'); if (el) el.innerHTML = findHead(); };
+// Moves the company's jobs to the email list: one email per address, so a second job at the
+// same company stays in the site list.
+function moveFound(name) {
+  const key = companyKey(name), f = foundEmails[key], used = emailedAddrs();
+  quick.mail.forEach((m) => used.add(m.to));
+  let moved = 0;
+  quick.site = quick.site.filter((s) => {
+    if (s.state !== 'ready' || companyKey(s.job.company) !== key) return true;
+    const to = applyAddr(f.emails, used);
+    if (!to) return true;
+    used.add(to); moved++;
+    quick.mail.push({ job: s.job, to, state: 'ready', found: { domain: f.domain, kind: f.kind } });
+    return false;
+  });
+  return moved;
+}
+async function findCompanyEmails() {
+  if (quick.find?.running || quick.running) return;
+  const names = findable().slice(0, FIND_BATCH);
+  if (!names.length) return;
+  const f = quick.find = { running: true, stop: false, done: 0, total: names.length, hits: 0 };
+  findRefresh();
+  let next = 0;
+  const worker = async () => {
+    while (next < names.length && !f.stop && $('#quickDlg').open) {
+      const name = names[next++];
+      let r = null;
+      try {
+        const res = await fetch(`/api/contacts?company=${encodeURIComponent(name)}`, { headers: { Accept: 'application/json' } });
+        r = res.ok ? await res.json() : null;
+      } catch { r = null; }
+      f.done++;
+      if (r) {
+        foundEmails[companyKey(name)] = { emails: (r.emails || []).slice(0, 3), domain: r.domain || null, kind: r.kind || null, reason: r.reason || '', at: Date.now() };
+        store.set(FOUND_KEY, foundEmails);
+        if (r.emails?.length && moveFound(name)) { f.hits++; renderQuick(); continue; }
+      }
+      findRefresh();
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  f.running = false; f.stop = false;
+  if ($('#quickDlg').open) renderQuick();
+  toast(`Company websites checked: ${f.hits} of ${f.done} publish an email for applications${f.hits ? ' — they’re in the email list, ready to send' : ''}.`);
 }
 
 async function sendQuickMail() {
@@ -2290,7 +2373,7 @@ async function sendQuickMail() {
     try {
       const via = await sendOne({ to: m.to, subject: msg.subject, text: msg.text, withCv: !!cv }, token);
       m.state = 'sent'; sent++;
-      logEmailed({ company: m.job.company || 'Unknown company', role: m.job.title, link: safeUrl(m.job.url), skills: m.job.skills || [], source: `Live Jobs (${m.job.source}) · Quick apply` }, m.to, via);
+      logEmailed({ company: m.job.company || 'Unknown company', role: m.job.title, link: safeUrl(m.job.url), skills: m.job.skills || [], source: quickSource(m) }, m.to, via);
     } catch (err) {
       m.state = 'failed'; m.error = err.message; failed++;
       // Signed out, daily limit, not set up or offline: the next ones would fail the same way.
@@ -2343,9 +2426,17 @@ $('#qBody').addEventListener('click', async (e) => {
     window.open(`https://mail.google.com/mail/?view=cm&fs=1&to=${enc(m.to)}&su=${enc(msg.subject)}&body=${enc(msg.text)}`, '_blank', 'noopener');
   } else if (act === 'sentok') {
     const m = quick.mail[i];
-    logEmailed({ company: m.job.company || 'Unknown company', role: m.job.title, link: safeUrl(m.job.url), skills: m.job.skills || [], source: `Live Jobs (${m.job.source}) · Quick apply` }, m.to, 'sent from Gmail');
+    logEmailed({ company: m.job.company || 'Unknown company', role: m.job.title, link: safeUrl(m.job.url), skills: m.job.skills || [], source: quickSource(m) }, m.to, 'sent from Gmail');
     m.state = 'sent'; quickRow('m', i); renderLive();
+  } else if (act === 'drop') {
+    const m = quick.mail[i];
+    m.state = 'skipped'; quickRow('m', i); quickHead();
+    // A found address you removed isn't offered again.
+    const k = companyKey(m.job.company), f = foundEmails[k];
+    if (m.found && f) { foundEmails[k] = { ...f, emails: f.emails.filter((e) => e !== m.to), reason: 'removed by you' }; store.set(FOUND_KEY, foundEmails); }
   }
+  else if (act === 'find') findCompanyEmails();
+  else if (act === 'findstop') { if (quick.find) quick.find.stop = true; findRefresh(); }
 });
 
 /* ---------------- dashboard ---------------- */
