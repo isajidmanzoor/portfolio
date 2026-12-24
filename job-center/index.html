@@ -790,9 +790,19 @@ const DAY = 864e5;
 // Local date (YYYY-MM-DD): toISOString() would give yesterday's date before 5 am in Pakistan.
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const daysSince = (ymd) => { const t = Date.parse(ymd + 'T00:00:00'); return Number.isNaN(t) ? 0 : Math.floor((Date.parse(today() + 'T00:00:00') - t) / DAY); };
+// Phone and computer clocks can be minutes off, while job times come from the boards. The server's
+// Date header (plus Age, for a reply from Vercel's cache) gives the real time; job ages use it.
+let clockSkew = 0;
+function readServerClock(res) {
+  const date = Date.parse(res.headers.get('date') || '');
+  if (!date) return;
+  const skew = date + (Number(res.headers.get('age')) || 0) * 1000 - Date.now();
+  clockSkew = Math.abs(skew) > 5000 ? skew : 0; // the header counts whole seconds: ignore small gaps
+}
+const trueNow = () => Date.now() + clockSkew;
 function ago(ms) {
   if (!ms) return '';
-  const m = Math.max(0, Math.round((Date.now() - ms) / 6e4));
+  const m = Math.max(0, Math.round((trueNow() - ms) / 6e4));
   if (m < 60) return `${m || 1}m ago`;
   if (m < 1440) return `${Math.round(m / 60)}h ago`;
   return `${Math.round(m / 1440)}d ago`;
@@ -1639,7 +1649,7 @@ function curState() {
 function jobsFor(st) {
   let list = live.jobs.filter((j) => (live.showHidden ? hiddenJobs.has(j.id) : !hiddenJobs.has(j.id)));
   if (st.fPk) list = list.filter((j) => j.openToPK);
-  if (st.age) list = list.filter((j) => j.posted >= Date.now() - st.age * DAY);
+  if (st.age) list = list.filter((j) => j.posted >= trueNow() - st.age * DAY);
   if (st.fSenior) list = list.filter((j) => !SENIOR.test(j.title));
   if (st.fEmail) list = list.filter((j) => j.contacts?.length);
   if (st.cat) list = list.filter((j) => jobCat(j) === st.cat);
@@ -1766,7 +1776,7 @@ function renderLive() {
   renderFilterCounts();
   renderElsewhere();
   const ok = d.sources.filter((s) => s.ok), active = d.sources.filter((s) => !s.setup);
-  const today = live.jobs.filter((j) => j.posted >= Date.now() - DAY).length;
+  const today = live.jobs.filter((j) => j.posted >= trueNow() - DAY).length;
   $('#ljStatus').textContent = `${list.length} of ${live.jobs.length} jobs shown · ${today} posted in the last 24 hours · ${d.totalScanned} listings scanned from ${ok.length} of ${active.length} sources · updated ${ago(d.updated)}`;
   // Per board: listings scanned → jobs kept → of those, open to Pakistan. A board that needs an
   // API key before it can be used says so instead of looking broken.
@@ -1809,7 +1819,7 @@ function renderLive() {
         ${j.openToPK ? '<span class="lj-tag pk">Open to Pakistan</span>' : ''}
         ${j.remote ? '<span class="lj-tag">Remote</span>' : ''}
         ${pay ? `<span class="lj-tag money">${esc(pay)}</span>` : ''}
-        ${j.posted ? `<span class="lj-tag${j.posted >= Date.now() - DAY ? ' fresh' : ''}" title="Posted ${esc(new Date(j.posted).toLocaleString())}">${esc(ago(j.posted))}</span>` : ''}
+        ${j.posted ? `<span class="lj-tag${j.posted >= trueNow() - DAY ? ' fresh' : ''}" title="Posted ${esc(new Date(j.posted).toLocaleString())}">${esc(ago(j.posted))}</span>` : ''}
         <span class="lj-tag">${esc(j.source)}</span>
       </div>
       <div class="lj-why">${mine.length ? `<span class="mine">✓ Your skills: ${esc(mine.slice(0, 5).join(', '))}</span> · ` : ''}Why: ${esc((j.reasons || []).join(' · '))}</div>
@@ -1864,6 +1874,7 @@ $('#ljRefresh').addEventListener('click', () => loadLive(true));
 if (matchMedia('(min-width: 700px)').matches) $('#ljSrcWrap').open = true;
 async function fetchJobs(fresh) {
   const res = await fetch('/api/jobs' + (fresh ? `?t=${Math.floor(Date.now() / 6e4)}` : ''), { headers: { Accept: 'application/json' } });
+  readServerClock(res);
   const data = await res.json().catch(() => null);
   if (!data || !Array.isArray(data.jobs)) throw new Error(`HTTP ${res.status}`);
   return data;
@@ -1993,9 +2004,11 @@ async function checkLatest() {
   live.checking = true;
   try {
     const res = await fetch('/api/latest', { headers: { Accept: 'application/json' } });
+    readServerClock(res);
     const d = await res.json().catch(() => null);
     if (!d || !Array.isArray(d.jobs)) throw new Error(`HTTP ${res.status}`);
-    live.checkedAt = Date.now(); live.boardsAt = d.updated || 0; live.liveOk = true; live.latest = d.jobs;
+    // boardsAt in this device's time, so it compares with checkedAt.
+    live.checkedAt = Date.now(); live.boardsAt = d.updated ? d.updated - clockSkew : 0; live.liveOk = true; live.latest = d.jobs;
     const added = mergeJobs(d.jobs);
     if (added.length) newJobsArrived(added);
   } catch {
@@ -2037,7 +2050,8 @@ $('#ljNewBar').addEventListener('click', () => {
   $('#ljList').scrollIntoView({ block: 'start', behavior: 'smooth' });
 });
 // The live line, redrawn every second while Live Jobs is on screen.
-const secsAgo = (t) => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 2 ? 'just now' : s < 90 ? `${s}s ago` : ago(t); };
+// t is in this device's time; ago() works in real time.
+const secsAgo = (t) => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 2 ? 'just now' : s < 90 ? `${s}s ago` : ago(t + clockSkew); };
 function renderLiveClock() {
   const el = $('#ljLive');
   if (!live.loaded || !live.checkedAt) { el.hidden = true; return; }
