@@ -458,6 +458,11 @@ details[open] > .profile-sum::after{content:'Close ▴';}
 .g-steps ol{margin:6px 0 4px 18px;display:flex;flex-direction:column;gap:3px;}
 .g-steps a{color:var(--accent);}
 #quickDlg{width:min(720px,calc(100vw - 24px));}
+.qa-watch{font-size:12.5px;margin:6px 0 2px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.qa-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 0 var(--accent);animation:qaPulse 2s infinite;flex:none;}
+@keyframes qaPulse{0%{box-shadow:0 0 0 0 rgba(62,232,201,.5)}70%{box-shadow:0 0 0 8px rgba(62,232,201,0)}100%{box-shadow:0 0 0 0 rgba(62,232,201,0)}}
+@media (prefers-reduced-motion:reduce){.qa-dot{animation:none;}}
+.qa-new{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#0f1115;background:var(--accent);border-radius:4px;padding:1px 5px;margin-right:4px;vertical-align:middle;}
 #pasteDlg{width:min(760px,calc(100vw - 24px));}
 .ps-steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--text-dim);}
 .ps-steps b{color:var(--text);}
@@ -3048,7 +3053,7 @@ $('#emailGenBtn').addEventListener('click', () => {
 // go in a list to open, apply and tick off: other sites don't let a website fill in their forms.
 const QUICK_DAILY = 25;
 let SEND_GAP_MS = 8000;
-const quick = { mail: [], site: [], left: [], skipped: 0, running: false, stop: false, siteShown: 30, find: null };
+const quick = { mail: [], site: [], left: [], ids: new Set(), skipped: 0, running: false, stop: false, siteShown: 30, find: null, watch: null };
 // Emails found on companies' own websites (/api/contacts), kept in this browser: a company with
 // an email for 30 days, one without for 3, so Find emails doesn't ask about it again each time.
 const FOUND_KEY = 'jc_found_emails_v2';
@@ -3139,23 +3144,83 @@ function openQuick(list) {
   if (!quick.running) {
     quick.from = fromPaste ? 'paste' : 'live';
     const shown = fromPaste ? list : filteredJobs();
-    const used = emailedAddrs(), coUsed = new Set();
-    quick.mail = []; quick.site = []; quick.left = []; quick.skipped = 0; quick.siteShown = 30;
+    quick.mail = []; quick.site = []; quick.left = []; quick.skipped = 0; quick.siteShown = 30; quick.ids = new Set();
     if (!quick.find?.running) quick.find = null;
     sentLog = null; // read fresh
-    for (const j of shown) {
-      const listed = (j.contacts || []).map((e) => String(e).toLowerCase()).find((e) => EMAIL_OK.test(e) && !NOT_CONTACT.test(e) && !NOT_FOR_APPLYING.test(e.split('@')[0]));
-      const f = listed ? null : foundFor(j);
-      const to = listed || (f && applyAddr(f.emails, used)) || '';
-      const why = dupReason(j, to, used, to ? coUsed : null);
-      if (why) { quick.skipped++; quick.left.push({ job: j, to, why }); continue; }
-      if (to) { used.add(to); coUsed.add(companyKey(j.company)); quick.mail.push({ job: j, to, state: 'ready', ...(f ? { found: { domain: f.domain, kind: f.kind } } : {}) }); }
-      else if (safeUrl(j.url)) quick.site.push({ job: j, state: 'ready' });
-    }
+    const ctx = quickCtx();
+    for (const j of shown) quickPlace(j, ctx);
   }
   renderQuick();
+  quickWatchStart();
   if (!$('#quickDlg').open) $('#quickDlg').showModal();
 }
+
+// The addresses and companies already in this list, so a new job never doubles one.
+const quickCtx = () => { const used = emailedAddrs(), coUsed = new Set(); for (const m of quick.mail) { if (m.state !== 'skipped') { used.add(m.to); coUsed.add(companyKey(m.job.company)); } } return { used, coUsed }; };
+// Puts one job in the email list, the site list, or the left-out list; '' when it is already there.
+function quickPlace(j, { used, coUsed }) {
+  const jid = j.id || safeUrl(j.url) || (j.contacts?.[0] ? `${j.contacts[0]}|${j.title}` : '');
+  if (jid && quick.ids.has(jid)) return '';
+  if (jid) quick.ids.add(jid);
+  const listed = (j.contacts || []).map((e) => String(e).toLowerCase()).find((e) => EMAIL_OK.test(e) && !NOT_CONTACT.test(e) && !NOT_FOR_APPLYING.test(e.split('@')[0]));
+  const f = listed ? null : foundFor(j);
+  const to = listed || (f && applyAddr(f.emails, used)) || '';
+  const why = dupReason(j, to, used, to ? coUsed : null);
+  if (why) { quick.skipped++; quick.left.push({ job: j, to, why }); return 'left'; }
+  if (to) { used.add(to); coUsed.add(companyKey(j.company)); quick.mail.push({ job: j, to, state: 'ready', fresh: quick.watch?.on, ...(f ? { found: { domain: f.domain, kind: f.kind } } : {}) }); return 'mail'; }
+  if (safeUrl(j.url)) { quick.site.push({ job: j, state: 'ready' }); return 'site'; }
+  return '';
+}
+
+/* Live watch: while Quick apply is open on the Live Jobs list, the boards' newest jobs are read
+   every 15 seconds and any new job that passes your filters joins the list — one with an email in
+   the post goes straight to the email list — after the same check, so nothing already applied to,
+   emailed, or at a company already in the list is added. Vercel's CDN answers most of these reads,
+   so the boards themselves are asked about once a minute. */
+const WATCH_EVERY = 15e3;
+function quickWatchStart() {
+  quickWatchStop();
+  if (quick.from !== 'live') { renderQuickWatch(); return; }
+  quick.watch = { on: true, added: 0, lastAt: 0, nextAt: Date.now() + WATCH_EVERY, error: false };
+  quick.watch.timer = setInterval(quickWatchTick, WATCH_EVERY);
+  quick.watch.clock = setInterval(renderQuickWatch, 1000);
+  renderQuickWatch();
+}
+function quickWatchStop() {
+  if (!quick.watch) return;
+  clearInterval(quick.watch.timer); clearInterval(quick.watch.clock);
+  quick.watch = null;
+}
+async function quickWatchTick() {
+  if (!quick.watch || !$('#quickDlg').open || document.hidden) return;
+  const w = quick.watch;
+  w.nextAt = Date.now() + WATCH_EVERY;
+  await checkLatest();
+  if (!quick.watch) return;
+  w.lastAt = Date.now(); w.error = live.liveOk === false;
+  const n = quickAddNew();
+  if (n) { w.added += n; if (!quick.running) renderQuick(); else quickHead(); toast(`${n} new job${n === 1 ? '' : 's'} with an email added to Quick apply.`); }
+  renderQuickWatch();
+}
+// New jobs that pass the filters in use and aren't in the list yet.
+function quickAddNew() {
+  if (quick.from !== 'live' || !live.loaded) return 0;
+  const ctx = quickCtx();
+  let n = 0;
+  for (const j of filteredJobs()) if (quickPlace(j, ctx) === 'mail') n++;
+  return n;
+}
+function renderQuickWatch() {
+  const el = $('#qWatch');
+  if (!el) return;
+  const w = quick.watch;
+  if (!w) { el.hidden = true; return; }
+  el.hidden = false;
+  const secs = Math.max(0, Math.ceil((w.nextAt - Date.now()) / 1000));
+  el.innerHTML = `<span class="qa-dot"></span> Watching the job boards: new jobs with an email join this list by themselves · next check in ${secs}s${w.lastAt ? ` · ${w.added} added since you opened this` : ''}${w.error ? ' · <span class="error">last check failed, trying again</span>' : ''}`;
+}
+$('#quickDlg').addEventListener('close', quickWatchStop);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && quick.watch && $('#quickDlg').open) quickWatchTick(); });
 
 function quickMailHead() {
   const left = mailsLeftToday();
@@ -3182,7 +3247,7 @@ function mailRow(m, i) {
   const from = m.found ? ` · <span class="qa-found">from ${esc(m.found.domain)}${m.found.kind === 'general' ? ' (general inbox)' : ''}</span>` : '';
   const drop = m.state === 'ready' && !quick.running ? `<button class="btn small" type="button" data-q="drop" data-i="${i}" title="Don’t email this one">Remove</button>` : '';
   return `<li class="qa-row${m.state === 'sent' ? ' ok' : m.state === 'failed' ? ' bad' : m.state === 'skipped' ? ' off' : ''}" data-row="m${i}">
-    <span class="qa-t" title="${esc(j.title)}">${esc(j.title)}</span><span class="qa-st">${STATE_TXT[m.state]}</span>
+    <span class="qa-t" title="${esc(j.title)}">${m.fresh ? '<span class="qa-new">new</span> ' : ''}${esc(j.title)}</span><span class="qa-st">${STATE_TXT[m.state]}</span>
     <span class="qa-sub">${esc(j.company)} · ${esc(m.to)}${from}${m.error ? ` — ${esc(m.error)}` : ''}</span>
     ${manual ? `<div class="qa-acts"><button class="btn small primary" type="button" data-q="gmail" data-i="${i}">Open in Gmail ↗</button><button class="btn small" type="button" data-q="sentok" data-i="${i}">Sent ✓</button>${safeUrl(j.url) ? `<a class="btn small" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">Job post ↗</a>` : ''}${drop}</div>`
       : m.found && drop ? `<div class="qa-acts">${safeUrl(j.url) ? `<a class="btn small" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">Job post ↗</a>` : ''}<a class="btn small" href="https://${esc(m.found.domain)}" target="_blank" rel="noopener">${esc(m.found.domain)} ↗</a>${drop}</div>` : ''}
@@ -3204,7 +3269,8 @@ function renderQuick() {
     <span>Applying as <b>${esc(prof.name)}</b> · ${esc(prof.email)}${prof.phone ? ` · ${esc(prof.phone)}` : ''} · ${cv ? `CV: <b>${esc(cv.name)}</b>` : '<span class="error">no CV yet</span>'}</span>
     <span class="dlg-row"><button class="btn small" type="button" data-q="details">Edit details</button><button class="btn small" type="button" data-q="cv">${cv ? 'Change CV' : 'Upload CV'}</button></span></div>`;
   if (!n) {
-    $('#qBody').innerHTML = `${who}<div class="empty panel"><p>Nothing left to apply to in this list${quick.skipped ? ': every job shown was already applied to or emailed' : ''}. ${quick.from === 'paste' ? 'Paste newer posts to find more.' : 'Change the field or filters to see other jobs.'}</p></div>${leftSec}`;
+    $('#qBody').innerHTML = `${who}<p id="qWatch" class="muted qa-watch" hidden></p><div class="empty panel"><p>Nothing left to apply to in this list${quick.skipped ? ': every job shown was already applied to or emailed' : ''}. ${quick.from === 'paste' ? 'Paste newer posts to find more.' : 'Change the field or filters to see other jobs.'}</p></div>${leftSec}`;
+    renderQuickWatch();
     return;
   }
   const first = quick.mail.find((m) => m.state === 'ready') || quick.mail[0];
@@ -3224,7 +3290,8 @@ function renderQuick() {
     <div class="dlg-row"><button class="btn small" type="button" data-q="copyme">Copy my details</button></div>
     <ul class="qa-list">${quick.site.slice(0, quick.siteShown).map(siteRow).join('')}</ul>
     ${quick.site.length > quick.siteShown ? `<button class="btn small" type="button" data-q="more">Show more (${quick.site.length - quick.siteShown} left)</button>` : ''}</section>` : '';
-  $('#qBody').innerHTML = who + mailSec + siteSec + leftSec;
+  $('#qBody').innerHTML = who + '<p id="qWatch" class="muted qa-watch" hidden></p>' + mailSec + siteSec + leftSec;
+  renderQuickWatch();
 }
 function quickRow(kind, i) {
   const el = $(`#qBody [data-row="${kind}${i}"]`);
@@ -3449,7 +3516,8 @@ async function sendQuickMail() {
   quick.running = false; quick.stop = false;
   quickHead();
   renderLive();
-  toast(`Quick apply: ${sent} email${sent === 1 ? '' : 's'} sent${failed ? `, ${failed} failed` : ''}${dup ? `, ${dup} skipped (already applied)` : ''} — they’re in your tracker as Applied.`);
+  const more = quick.mail.filter((m) => m.state === 'ready').length;
+  toast(`Quick apply: ${sent} email${sent === 1 ? '' : 's'} sent${failed ? `, ${failed} failed` : ''}${dup ? `, ${dup} skipped (already applied)` : ''} — they’re in your tracker as Applied.${more ? ` ${more} new job${more === 1 ? '' : 's'} arrived meanwhile: press Send again.` : ''}`);
 }
 
 function goToMessages(target) {
