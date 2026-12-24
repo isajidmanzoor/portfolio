@@ -364,6 +364,7 @@ details[open] > .profile-sum::after{content:'Close ▴';}
       </a>
     </nav>
     <div class="sidebar-foot" id="sidebarStats"></div>
+    <a class="back-link" href="/job-center/privacy.html" style="margin:0;">Privacy</a>
   </aside>
 
   <main class="main" id="main">
@@ -507,6 +508,7 @@ details[open] > .profile-sum::after{content:'Close ▴';}
           <span class="dlg-row">
             <button class="btn small primary" type="button" id="gmailConnect" hidden>Connect Gmail</button>
             <button class="btn small" type="button" id="gmailDisconnect" hidden>Disconnect</button>
+            <a class="btn small" href="/job-center/privacy.html" id="gmailPrivacy" hidden>Privacy</a>
           </span>
           <span class="dlg-row" id="keyRow" hidden>
             <input type="password" id="mailKey" placeholder="Job Center key" autocomplete="off" aria-label="Job Center key">
@@ -517,7 +519,7 @@ details[open] > .profile-sum::after{content:'Close ▴';}
           <summary style="cursor:pointer;color:var(--accent);">Site owner: turn on “Connect Gmail” for everyone (free, once)</summary>
           <ol style="margin:8px 0 0 18px;display:flex;flex-direction:column;gap:4px;">
             <li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener" style="color:var(--accent);">Google Cloud</a>: create a project, then APIs &amp; Services → enable the <b>Gmail API</b>.</li>
-            <li>Google Auth Platform → Branding: app name “Job Center” and your email. Audience: External, then <b>Publish app</b>. Data access: add the scope <code>…/auth/gmail.send</code>.</li>
+            <li>Google Auth Platform → Branding: app name “Job Center”, your email, home page <code>https://sajidthebhatti.vercel.app/job-center/</code> and privacy policy <code>https://sajidthebhatti.vercel.app/job-center/privacy.html</code>. Data access: add the scope <code>…/auth/gmail.send</code>. Audience: External, then <b>Publish app</b>.</li>
             <li>Clients → Create client → Web application → Authorized JavaScript origins: <code>https://sajidthebhatti.vercel.app</code> → Create, and copy the <b>Client ID</b> (it is public, not a password).</li>
             <li>Vercel → portfolio → Settings → Environment Variables: <code>GOOGLE_CLIENT_ID</code> = that Client ID, then Redeploy.</li>
           </ol>
@@ -1888,6 +1890,7 @@ function renderSendUi() {
   $('#gmailConnect').hidden = !(gmail.clientId && !gmail.email);
   $('#gmailConnect').disabled = !gmail.ready;
   $('#gmailDisconnect').hidden = !(gmail.clientId && gmail.email);
+  $('#gmailPrivacy').hidden = !gmail.clientId;
   $('#keyRow').hidden = !mailCfg.configured || !!mailKey() || !!gmail.clientId;
   if (gmail.clientId && gmail.email) s.innerHTML = `✓ Sending from your Gmail: <b>${esc(gmail.email)}</b>, CV attached. Your password never reaches this site.`;
   else if (mode === 'server') s.innerHTML = `✓ One-click sending on — from <b>${esc(mailCfg.from)}</b>, CV attached. <button class="btn small" type="button" id="forgetKey">Forget key</button>`;
