@@ -170,6 +170,8 @@ input[type="date"]{color-scheme:dark;}
 .lj-elsewhere .why{flex-basis:100%;font-size:11.5px;}
 .lj-status{color:var(--text-dimmer);font-size:12.5px;margin-bottom:6px;}
 .sources{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;}
+.src-wrap summary{cursor:pointer;font-size:12.5px;color:var(--text-dimmer);margin-bottom:8px;width:max-content;max-width:100%;}
+.src-wrap:not([open]){margin-bottom:12px;}
 .src{font-family:var(--mono);font-size:10px;border-radius:8px;padding:1px 7px;border:1px solid var(--border);color:var(--text-dimmer);}
 .src.ok{color:var(--text-dim);}
 .src.down{color:var(--red);border-color:rgba(242,125,125,.5);}
@@ -504,7 +506,7 @@ details[open] > .profile-sum::after{content:'Close ▴';}
     <!-- LIVE JOBS -->
     <section class="view" id="view-live" hidden>
       <h1 tabindex="-1">Live Jobs</h1>
-      <p class="sub">Jobs of every kind from remote job boards and Pakistani job sites, refreshed every 15 minutes. <b>1.</b> Pick your field below · <b>2.</b> filter if you like · <b>3.</b> press <b>⚡ Quick apply</b> to apply to all of them.</p>
+      <p class="sub">Jobs of every kind from 12 job boards, 40 company career pages (Zameen, Motive, Careem, Devsinc, Educative, Canonical…), Hacker News and Pakistani job sites, refreshed every 15 minutes. <b>1.</b> Pick your field below · <b>2.</b> filter if you like · <b>3.</b> press <b>⚡ Quick apply</b> to apply to all of them.</p>
       <p class="lj-mine" id="ljMine"></p>
       <div class="toolbar">
         <input type="search" id="ljSearch" placeholder="Search (e.g. seo, react, playwright, lahore)" aria-label="Search jobs">
@@ -524,7 +526,7 @@ details[open] > .profile-sum::after{content:'Close ▴';}
       <div class="lj-cats" id="ljCats" role="group" aria-label="Job field"></div>
       <div class="lj-elsewhere" id="ljElsewhere"></div>
       <div class="lj-status" id="ljStatus" role="status">Loading live listings…</div>
-      <div class="sources" id="ljSources"></div>
+      <details class="src-wrap" id="ljSrcWrap"><summary id="ljSrcSum">Where these jobs come from</summary><div class="sources" id="ljSources"></div></details>
       <div class="lj-list" id="ljList"></div>
       <div class="more"><button class="btn" type="button" id="ljMore" hidden></button> <button class="btn small" type="button" id="ljShowHidden" hidden></button></div>
     </section>
@@ -1566,7 +1568,8 @@ function openGenerator({ company = '', role = '', jd = '', type = 'email', appli
 const SEEN_KEY = 'jc_seen_job_urls';
 const HIDDEN_KEY = 'jc_hidden_jobs';
 const PREFS_KEY = 'jc_live_prefs';
-const ALL_KINDS_KEY = 'jc_seen_all_kinds';
+// Bumped when many new sources are added, so their jobs aren't all flagged "new" on the next visit.
+const ALL_KINDS_KEY = 'jc_seen_sources_2026_12';
 const PAGE = 50;
 const live = { jobs: [], data: null, loaded: false, loading: false, unread: 0, showHidden: false, newIds: new Set(), cat: '', limit: PAGE };
 let hiddenJobs = new Set(store.get(HIDDEN_KEY, []));
@@ -1688,6 +1691,8 @@ function elsewhereLinks(st) {
   const liPosted = { 1: '"past-24h"', 7: '"past-week"', 14: '"past-month"', 30: '"past-month"' }[st.age] || '"past-week"';
   const gPosted = { 1: 'qdr:d', 7: 'qdr:w', 14: 'qdr:m', 30: 'qdr:m' }[st.age] || 'qdr:w';
   return { q, links: [
+    ['Google Jobs · Pakistan', `https://www.google.com/search?${qs({ q: `${q || 'jobs'} jobs in Pakistan`, ibp: 'htl;jobs', htichips: { 1: 'date_posted:today', 7: 'date_posted:week', 14: 'date_posted:month', 30: 'date_posted:month' }[st.age] })}`],
+    ['Google Jobs · Remote', `https://www.google.com/search?${qs({ q: `${q || ''} remote jobs worldwide`.trim(), ibp: 'htl;jobs', htichips: { 1: 'date_posted:today', 7: 'date_posted:week', 14: 'date_posted:month', 30: 'date_posted:month' }[st.age] })}`],
     ['LinkedIn · Pakistan', `https://www.linkedin.com/jobs/search/?${qs({ keywords: q, location: 'Pakistan', f_TPR: tpr, sortBy: 'DD' })}`],
     ['LinkedIn · Remote', `https://www.linkedin.com/jobs/search/?${qs({ keywords: q, location: 'Worldwide', f_WT: '2', f_TPR: tpr, sortBy: 'DD' })}`],
     ['LinkedIn posts with email', `https://www.linkedin.com/search/results/content/?${qs({ keywords: postWords, datePosted: liPosted, sortBy: '"date_posted"' })}`],
@@ -1701,7 +1706,7 @@ function renderElsewhere() {
   const { q, links } = elsewhereLinks(curState());
   $('#ljElsewhere').innerHTML = `<span class="lbl">Also search${q ? ` “${esc(q)}”` : ''} on</span>` +
     links.map(([label, url]) => `<a class="btn small" href="${esc(url)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`).join('') +
-    '<span class="why">LinkedIn and Upwork don’t allow other sites to copy their jobs or posts, so these open the same search on their sites (sign in there to see all of it). “LinkedIn posts with email” finds “we’re hiring, send your CV to …” posts, newest first.</span>';
+    '<span class="why">LinkedIn, Indeed, Rozee and Upwork don’t allow other sites to copy their jobs, so these open the same search on their sites (sign in there to see all of it). Google Jobs gathers listings from all of them and from company websites in one place. “LinkedIn posts with email” finds “we’re hiring, send your CV to …” posts, newest first.</span>';
 }
 
 $('#ljCats').addEventListener('click', (e) => {
@@ -1713,12 +1718,12 @@ $('#ljCats').addEventListener('click', (e) => {
 });
 
 // Some boards list every eligible country (700+ characters): show the first few, Pakistan first when included.
-function shortLoc(loc) {
+function shortLoc(loc, more = 0) {
   const parts = String(loc || '').split(/\s*,\s*/).filter(Boolean);
-  if (parts.length <= 3) return loc || 'Remote';
+  if (parts.length + more <= 3) return loc || 'Remote';
   const pk = parts.findIndex((p) => /^pakistan$/i.test(p));
   const lead = pk >= 0 ? ['Pakistan', ...parts.filter((_, i) => i !== pk).slice(0, 1)] : parts.slice(0, 2);
-  return `${lead.join(', ')} + ${parts.length - lead.length} more countries`;
+  return `${lead.join(', ')} + ${parts.length + more - lead.length} more countries`;
 }
 
 // When the filters leave nothing, say which one is the cause and offer to switch it off.
@@ -1751,10 +1756,11 @@ function renderLive() {
   $('#ljStatus').textContent = `${list.length} of ${live.jobs.length} jobs shown · ${today} posted in the last 24 hours · ${d.totalScanned} listings scanned from ${ok.length} of ${active.length} sources · updated ${ago(d.updated)}`;
   // Per board: listings scanned → jobs kept → of those, open to Pakistan. A board that needs an
   // API key before it can be used says so instead of looking broken.
+  $('#ljSrcSum').textContent = `Where these jobs come from: ${active.length} sources${ok.length < active.length ? `, ${active.length - ok.length} not answering right now` : ''}`;
   $('#ljSources').innerHTML = d.sources.map((s) => {
     if (s.setup) return `<span class="src setup" title="${esc(`${s.name} is not set up yet (${s.error}). Get a free key for Pakistan at pk.jooble.org/api/about and put it in Vercel → Settings → Environment Variables as JOOBLE_API_KEY.`)}">⚙ ${esc(s.name)} · needs PK key</span>`;
     const qa = live.jobs.filter((j) => j.source === s.name), pk = qa.filter((j) => j.openToPK).length;
-    return `<span class="src ${s.ok ? 'ok' : 'down'}" title="${esc(s.ok ? `${s.count} listings scanned · ${qa.length} jobs kept · ${pk} open to Pakistan` : `Unavailable: ${s.error}`)}">${s.ok ? '✓' : '✕'} ${esc(s.name)}${s.ok ? ` ${qa.length}${$('#fPk').checked ? ` · ${pk} PK` : ''}` : ''}</span>`;
+    return `<span class="src ${s.ok ? 'ok' : 'down'}" title="${esc(s.ok ? `${s.count} listings scanned · ${qa.length} jobs kept · ${pk} open to Pakistan${s.detail ? ` · ${s.detail}` : ''}` : `Unavailable: ${s.error}`)}">${s.ok ? '✓' : '✕'} ${esc(s.name)}${s.ok ? ` ${qa.length}${$('#fPk').checked ? ` · ${pk} PK` : ''}` : ''}</span>`;
   }).join('');
   const hiddenCount = live.jobs.filter((j) => hiddenJobs.has(j.id)).length;
   const sh = $('#ljShowHidden');
@@ -1778,7 +1784,7 @@ function renderLive() {
       <div class="score ${cls}" title="Fit score: open to Pakistan, remote, level and how recent${jobCat(j) === QA_CAT ? ', plus common QA skills' : ''}">${j.score}</div>
       <div>
         <div class="lj-title">${esc(j.title)} ${live.newIds.has(j.id) ? '<span class="badge new">new</span>' : ''}</div>
-        <div class="lj-company">${esc(j.company)} · <span title="${esc(j.location || 'Remote')}">${esc(shortLoc(j.location))}</span></div>
+        <div class="lj-company">${esc(j.company)} · <span title="${esc((j.location || 'Remote') + (j.locMore ? ` and ${j.locMore} more` : ''))}">${esc(shortLoc(j.location, j.locMore))}</span></div>
       </div>
       <div class="lj-meta">
         <span class="lj-tag cat-tag">${esc(jobCat(j))}</span>
@@ -1836,6 +1842,8 @@ $('#ljSearch').addEventListener('input', () => { live.limit = PAGE; renderLive()
 ['#fPk', '#fAge', '#fSenior', '#fEmail', '#ljSort'].forEach((s) => $(s).addEventListener('change', () => { live.limit = PAGE; savePrefs(); renderLive(); }));
 $('#ljRefresh').addEventListener('click', () => loadLive(true));
 
+// The source list is open on wide screens; on phones it's one line until tapped.
+if (matchMedia('(min-width: 700px)').matches) $('#ljSrcWrap').open = true;
 async function fetchJobs(fresh) {
   const res = await fetch('/api/jobs' + (fresh ? `?t=${Math.floor(Date.now() / 6e4)}` : ''), { headers: { Accept: 'application/json' } });
   const data = await res.json().catch(() => null);
@@ -1852,10 +1860,10 @@ async function loadLive(fresh) {
   try {
     const data = await fetchJobs(fresh);
     const seen = new Set(store.get(SEEN_KEY, []));
-    // First visit since jobs of every kind were added: count them all as seen, so hundreds of
-    // non-QA jobs are not all flagged "new" at once.
+    // First visit since jobs of every kind (or many new sources) were added: count them all as
+    // seen, so hundreds of jobs are not all flagged "new" at once.
     const firstAllKinds = !store.get(ALL_KINDS_KEY, false);
-    if (firstAllKinds) { data.jobs.forEach((j) => seen.add(j.url)); store.set(SEEN_KEY, [...seen].slice(-3000)); store.set(ALL_KINDS_KEY, true); }
+    if (firstAllKinds) { data.jobs.forEach((j) => seen.add(j.url)); store.set(SEEN_KEY, [...seen].slice(-8000)); store.set(ALL_KINDS_KEY, true); }
     // First visit: nothing is "new" yet; afterwards, jobs never seen in this browser are.
     live.newIds = new Set(seen.size && !firstAllKinds ? data.jobs.filter((j) => !seen.has(j.url)).map((j) => j.id) : []);
     live.jobs = data.jobs; live.data = data; live.loaded = true;
@@ -1874,7 +1882,7 @@ function markLiveSeen() {
   const seen = new Set(store.get(SEEN_KEY, []));
   live.jobs.forEach((j) => seen.add(j.url));
   // Every kind of job is listed now (several hundred), so remember more of them.
-  store.set(SEEN_KEY, [...seen].slice(-3000));
+  store.set(SEEN_KEY, [...seen].slice(-8000));
   setUnread(0);
 }
 function setUnread(n) {
@@ -1911,7 +1919,7 @@ async function checkForNewJobs() {
     setUnread(live.loaded ? live.newIds.size : good.length);
     if (good.length) {
       good.forEach((j) => seen.add(j.url));
-      store.set(SEEN_KEY, [...seen].slice(-3000));
+      store.set(SEEN_KEY, [...seen].slice(-8000));
       await notify(good.length === 1 ? `New ${myField()} job: ${good[0].title}` : `${good.length} new ${myField()} jobs match you`,
         good.length === 1 ? `${good[0].company} · ${good[0].location || 'Remote'} · match ${good[0].score}` : good.slice(0, 3).map((j) => `${j.title} (${j.score})`).join(', '));
     }

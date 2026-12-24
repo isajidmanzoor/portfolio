@@ -1,11 +1,15 @@
-// Live jobs of every kind (QA, SEO, development, marketing, design …) from public job boards.
+// Live jobs of every kind (QA, SEO, development, marketing, design …) from public job boards,
+// company career pages (see /api/companies) and Hacker News "Who is hiring?".
 // Each job gets a category from its title, a 0-100 score with the reasons, a few detected
 // skills, and whether it is open to Pakistan. QA/testing jobs are scored for Sajid's profile;
 // other jobs get a general fit score (open to Pakistan, remote, level, how recent) below 75,
 // so the dashboard's "strong match" stays about QA roles.
 
+// Usually done in 2–4 s; the first run after the company-pages reply expires waits for it (up to 20 s).
+export const config = { maxDuration: 30 };
+
 const UA = 'Mozilla/5.0 (compatible; SajidJobCenter/2.0; +https://sajidthebhatti.vercel.app/job-center/)';
-const TIMEOUT_MS = 7000;
+const TIMEOUT_MS = 10000;
 
 // ---------- relevance ----------
 // A QA/testing title in English, German or French.
@@ -274,20 +278,37 @@ async function remoteok() {
 // newest jobs of every kind; geo=apac those open to Asia-Pacific.
 async function jobicy() {
   const tags = [['qa', 100], ['quality assurance', 50], ['tester', 50], ['sdet', 50], ['qa engineer', 50], ['automation', 50], ['', 100], ['seo', 50], ['apac', 50, 'geo']];
+  const feedP = jobicyFeed().catch(() => []);
   const lists = await Promise.allSettled(tags.map(([t, n, k = 'tag']) => getJson(`https://jobicy.com/api/v2/remote-jobs?count=${n}${t ? `&${k}=${encodeURIComponent(t)}` : ''}`)));
-  if (lists.every((p) => p.status === 'rejected')) throw lists[0].reason;
+  const feed = await feedP;
+  if (lists.every((p) => p.status === 'rejected') && !feed.length) throw lists[0].reason;
   return lists.filter((p) => p.status === 'fulfilled').flatMap((p) => p.value.jobs || []).map((x) => ({
     source: 'Jobicy', title: strip(x.jobTitle), company: x.companyName,
     location: x.jobGeo || 'Anywhere', remote: true,
     openToPK: OPEN_TO_PK.test(x.jobGeo || 'Anywhere'),
     tags: [...(x.jobIndustry || []), x.jobLevel].filter(Boolean).map(strip), url: x.url, posted: toMs(x.pubDate),
     salary: money(x.salaryMin, x.salaryMax, x.salaryCurrency, x.salaryPeriod), text: strip(x.jobExcerpt), contacts: findEmails(x.jobDescription),
-  }));
+  })).concat(feed);
+}
+// Jobicy's RSS feed: its newest 200 jobs of every kind, about a day's worth.
+async function jobicyFeed() {
+  return rssItems(await getText('https://jobicy.com/feed/job_feed')).filter((t) => t.link?.[0] && t.title?.[0]).map((t) => {
+    const loc = strip(t['job_listing:location']?.[0]) || 'Anywhere';
+    const html = t['content:encoded']?.[0] || t.description?.[0] || '';
+    return {
+      source: 'Jobicy', title: strip(t.title[0]), company: strip(t['job_listing:company']?.[0]) || 'Company not listed',
+      location: loc, remote: true, openToPK: OPEN_TO_PK.test(loc),
+      tags: [t['job_listing:category']?.[0], t['job_listing:job_type']?.[0]].filter(Boolean).map(strip), url: t.link[0], posted: toMs(t.pubDate?.[0]),
+      salary: money(t['job_listing:salary_min']?.[0], t['job_listing:salary_max']?.[0], t['job_listing:salary_currency']?.[0], t['job_listing:salary_period']?.[0]),
+      text: strip(html).slice(0, 2500), blurb: strip(html).slice(0, 1500), contacts: findEmails(html),
+    };
+  });
 }
 
 async function arbeitnow() {
-  const j = await getJson('https://www.arbeitnow.com/api/job-board-api');
-  return (j.data || []).map((x) => ({
+  const pages = await Promise.allSettled([1, 2].map((n) => getJson(`https://www.arbeitnow.com/api/job-board-api?page=${n}`)));
+  if (pages.every((p) => p.status === 'rejected')) throw pages[0].reason;
+  return pages.filter((p) => p.status === 'fulfilled').flatMap((p) => p.value.data || []).map((x) => ({
     source: 'Arbeitnow', title: x.title, company: x.company_name,
     location: x.location || (x.remote ? 'Remote' : ''), remote: !!x.remote, openToPK: false,
     tags: x.tags || [], url: x.url, posted: toMs(x.created_at), text: strip(x.description).slice(0, 2500), contacts: findEmails(x.description),
@@ -328,7 +349,97 @@ async function jooble(ctx) {
   return jobs;
 }
 
-const SOURCES = { Himalayas: himalayas, 'We Work Remotely': weworkremotely, Remotive: remotive, RemoteOK: remoteok, Jobicy: jobicy, Arbeitnow: arbeitnow, Jooble: jooble };
+// Real Work From Anywhere: only jobs open to people in any country, so all of them are open to
+// Pakistan. Titles read "Job title at Company".
+const splitAt = (full) => { const m = String(full).match(/^(.*\S)\s+at\s+(\S.*)$/); return m ? [m[1], m[2]] : [full, '']; };
+async function realWorkFromAnywhere() {
+  return rssItems(await getText('https://www.realworkfromanywhere.com/rss.xml')).filter((t) => t.link?.[0] && t.title?.[0]).map((t) => {
+    const [title, company] = splitAt(strip(t.title[0]).replace(/\s*\(remote\)\s*/i, ' ').trim());
+    const desc = t.description?.[0] || '';
+    return {
+      source: 'Real Work From Anywhere', title, company: company || 'Company not listed', location: 'Worldwide', remote: true, openToPK: true,
+      tags: [], url: t.link[0], posted: toMs(t.pubDate?.[0]), text: strip(desc).slice(0, 2500), blurb: strip(desc).slice(0, 1500), contacts: findEmails(desc),
+    };
+  });
+}
+
+// Remote First Jobs and NoDesk: the newest remote jobs of every kind (the feeds don't say which
+// countries may apply). Titles read "Job title at Company".
+async function remoteTitleFeed(source, url) {
+  return rssItems(await getText(url)).filter((t) => t.link?.[0] && t.title?.[0]).map((t) => {
+    const [title, company] = splitAt(strip(t.title[0]));
+    const desc = t.description?.[0] || '';
+    const loc = desc.match(/\b(?:location|region)\s*:\s*([^.\n<]{3,60})/i)?.[1]?.trim() || 'Remote';
+    return {
+      source, title, company: company || 'Company not listed', location: loc, remote: true, openToPK: OPEN_TO_PK.test(loc),
+      tags: [], url: t.link[0], posted: toMs(t.pubDate?.[0]), text: strip(desc).slice(0, 2500), blurb: strip(desc).slice(0, 1500), contacts: findEmails(desc),
+    };
+  });
+}
+const remoteFirstJobs = () => remoteTitleFeed('Remote First Jobs', 'https://remotefirstjobs.com/rss/jobs.rss');
+const nodesk = () => remoteTitleFeed('NoDesk', 'https://nodesk.co/remote-jobs/index.xml');
+
+// Working Nomads: remote jobs with the countries/regions that may apply.
+async function workingNomads() {
+  const j = await getJson('https://www.workingnomads.com/api/exposed_jobs/');
+  return (Array.isArray(j) ? j : []).filter((x) => x.url && x.title).map((x) => ({
+    source: 'Working Nomads', title: strip(x.title), company: strip(x.company_name) || 'Company not listed',
+    location: strip(x.location) || 'Remote', remote: true, openToPK: OPEN_TO_PK.test(x.location || '') || /\bpakistan\b/i.test(x.location || ''),
+    tags: [x.category_name, ...String(x.tags || '').split(',')].map(strip).filter(Boolean).slice(0, 4), url: x.url, posted: toMs(x.pub_date),
+    text: strip(x.description).slice(0, 2500), blurb: strip(x.description).slice(0, 1500), contacts: findEmails(x.description),
+  }));
+}
+
+// Dribbble: design jobs. Titles read "Company is hiring for a position of Job title in Place";
+// the feed also holds a few very old posts, so only the last 60 days are kept.
+async function dribbble() {
+  return rssItems(await getText('https://dribbble.com/jobs.rss')).filter((t) => t.link?.[0] && t.title?.[0]).map((t) => {
+    const full = strip(t.title[0]);
+    const m = full.match(/^(.*?)\s+is hiring for a position of\s+(.*?)(?:\s+in\s+([^]*))?$/i);
+    const loc = (m?.[3] || 'See the post').trim();
+    return {
+      source: 'Dribbble', title: m ? m[2] : full, company: m ? m[1] : strip(t['dc:creator']?.[0]) || 'Company not listed',
+      location: loc, remote: /\bremote|anywhere\b/i.test(loc), openToPK: OPEN_TO_PK.test(loc) || /\bpakistan\b/i.test(loc),
+      tags: ['Design'], url: t.link[0].replace(/\?source=feed$/, ''), posted: toMs(t.pubDate?.[0]), text: full,
+    };
+  }).filter((j) => j.posted && Date.now() - j.posted < 60 * DAY_MS);
+}
+
+// Company career pages and Hacker News "Who is hiring?", from /api/companies: that reply is
+// kept by Vercel's CDN for an hour (company pages change slowly), and read once per run here.
+let companiesCache = { at: 0, data: null };
+function companiesReply(ctx) {
+  if (companiesCache.data && Date.now() - companiesCache.at < 20 * 60e3) return Promise.resolve(companiesCache.data);
+  if (!ctx?.origin) return Promise.reject(new Error('no site address to reach /api/companies'));
+  return (ctx.companies ||= fetch(`${ctx.origin}/api/companies`, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(20000) })
+    .then(async (r) => {
+      const data = await r.json().catch(() => null);
+      if (!data || !Array.isArray(data.jobs)) throw new Error(`HTTP ${r.status}`);
+      companiesCache = { at: Date.now(), data };
+      return data;
+    }));
+}
+async function companySites(ctx) {
+  const d = await companiesReply(ctx);
+  const boards = d.boards || [], ok = boards.filter((b) => b.ok);
+  if (!ok.length) throw new Error('no company page answered');
+  const jobs = d.jobs.filter((j) => j.source === 'Company sites');
+  jobs.detail = `${ok.length} of ${boards.length} company career pages read: ${ok.filter((b) => b.kept).map((b) => b.company).filter((c, i, a) => a.indexOf(c) === i).join(', ')}`;
+  return jobs;
+}
+async function hackerNews(ctx) {
+  const d = await companiesReply(ctx);
+  if (d.hn && !d.hn.ok) throw new Error(d.hn.error || 'unavailable');
+  const jobs = d.jobs.filter((j) => j.source === 'Hacker News');
+  jobs.detail = `${d.hn?.posts || jobs.length} posts in this month's "Who is hiring?" thread`;
+  return jobs;
+}
+
+const SOURCES = {
+  Himalayas: himalayas, 'Company sites': companySites, 'We Work Remotely': weworkremotely, 'Real Work From Anywhere': realWorkFromAnywhere,
+  Jobicy: jobicy, RemoteOK: remoteok, 'Working Nomads': workingNomads, 'Remote First Jobs': remoteFirstJobs, NoDesk: nodesk, Remotive: remotive,
+  'Hacker News': hackerNews, Dribbble: dribbble, Arbeitnow: arbeitnow, Jooble: jooble,
+};
 
 function hashId(s) {
   let h = 0;
@@ -358,28 +469,46 @@ export function summarize(text, title) {
 const clip = (s) => (s.length > 220 ? s.slice(0, 217).replace(/\s+\S*$/, '') + '…' : s);
 
 // Most jobs a category keeps (best score first), so the reply stays small enough for phones.
-// Jobs posted in the last 24 hours are always kept and don't count toward it.
-const PER_CATEGORY = { [QA_CATEGORY]: 150 };
-const PER_CATEGORY_DEFAULT = 60;
+// Jobs posted in the last 24 hours, and jobs open to Pakistan, are always kept and don't count.
+const PER_CATEGORY = { [QA_CATEGORY]: 300 };
+const PER_CATEGORY_DEFAULT = 150;
 const isFresh = (j) => j.posted && Date.now() - j.posted <= DAY_MS;
+const alwaysKept = (j) => isFresh(j) || j.openToPK;
+// "Acme Inc." and "Acme" are the same company.
+const coKey = (c) => String(c || '').toLowerCase().replace(/\b(?:inc|ltd|llc|gmbh|corp|corporation|limited|co|plc|pvt|private|s\.?a|ag|b\.?v|technologies|technology|labs?|group|holdings?)\b\.?/g, '').replace(/[^a-z0-9]+/g, '');
+// Some boards list every eligible country (700+ characters): the first few are kept (Pakistan
+// first when included) and the rest counted.
+function shortPlaces(loc) {
+  const parts = String(loc || '').split(/\s*,\s*/).filter(Boolean);
+  if (parts.length <= 8) return { location: loc };
+  const pk = parts.findIndex((x) => /^pakistan$/i.test(x));
+  const lead = pk >= 0 ? [parts[pk], ...parts.filter((_, i) => i !== pk).slice(0, 5)] : parts.slice(0, 6);
+  return { location: lead.join(', '), locMore: parts.length - lead.length };
+}
 
 export function rank(all) {
   const seen = new Map();
-  for (const j of all) {
+  for (let j of all) {
     if (!j.url || !/^https?:\/\//i.test(j.url) || !String(j.title || '').trim()) continue;
-    const key = `${j.title}|${j.company}`.toLowerCase().replace(/[^a-z0-9|]+/g, '');
+    const key = `${String(j.title).toLowerCase().replace(/[^a-z0-9]+/g, '')}|${coKey(j.company)}`;
     const prev = seen.get(key);
-    // Keep one copy; prefer the one known to be open to Pakistan.
-    if (prev && (prev.openToPK || !j.openToPK)) continue;
+    // Keep one copy: the one known to be open to Pakistan, else the company's own page; an
+    // email address in either copy is kept.
+    if (prev) {
+      const better = j.openToPK !== prev.openToPK ? j.openToPK : j.source === 'Company sites' && prev.source !== 'Company sites';
+      const contacts = j.contacts?.length ? j.contacts : prev.contacts;
+      if (!better) { if (!prev.contacts?.length && contacts?.length) prev.contacts = contacts; continue; }
+      j = { ...j, contacts };
+    }
     seen.set(key, j);
   }
   const scored = [...seen.values()].map((j) => {
     const { score, reasons, skills, category } = scoreJob(j);
     const { text, blurb, ...rest } = j;
-    return { ...rest, id: hashId(j.url), category, score, reasons, skills, summary: summarize(blurb ?? text, j.title) };
+    return { ...rest, ...shortPlaces(j.location), id: hashId(j.url), category, score, reasons, skills, summary: summarize(blurb ?? text, j.title) };
   }).sort((a, b) => b.score - a.score || b.posted - a.posted);
   const kept = {};
-  return scored.filter((j) => isFresh(j) || (kept[j.category] = (kept[j.category] || 0) + 1) <= (PER_CATEGORY[j.category] ?? PER_CATEGORY_DEFAULT));
+  return scored.filter((j) => alwaysKept(j) || (kept[j.category] = (kept[j.category] || 0) + 1) <= (PER_CATEGORY[j.category] ?? PER_CATEGORY_DEFAULT));
 }
 
 export default async function handler(req, res) {
@@ -392,7 +521,7 @@ export default async function handler(req, res) {
   const results = await Promise.allSettled(names.map((n) => SOURCES[n](ctx)));
   const sources = names.map((name, i) => {
     const r = results[i];
-    return r.status === 'fulfilled' ? { name, ok: true, count: r.value.length } : { name, ok: false, ...(r.reason?.setup ? { setup: true } : {}), error: String(r.reason?.message || r.reason).slice(0, 80) };
+    return r.status === 'fulfilled' ? { name, ok: true, count: r.value.length, ...(r.value.detail ? { detail: r.value.detail } : {}) } : { name, ok: false, ...(r.reason?.setup ? { setup: true } : {}), error: String(r.reason?.message || r.reason).slice(0, 80) };
   });
   const all = results.filter((r) => r.status === 'fulfilled').flatMap((r) => r.value);
   const jobs = rank(all);
