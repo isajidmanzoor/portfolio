@@ -1,0 +1,11 @@
+# Visit counter for sajidthebhatti.vercel.app (called only through the site's /api/site route).
+# Deploy: npx wrangler deploy   (from this folder)
+name = "site-stats"
+main = "worker.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "site-stats"
+database_id = "e7f7fadc-517b-491c-82c5-a3817b90b507"

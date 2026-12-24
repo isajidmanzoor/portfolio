@@ -912,6 +912,20 @@ else { particles.forEach(p=>{ ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
   near.observe(sec);
 })();
 </script>
+<script>
+/* ---- site visit count (shown on Job Center's dashboard) ----
+   The browser keeps only the date it was last counted, so each browser is one visitor a day. */
+(() => {
+  const KEY = 'site_last_visit';
+  let last = null;
+  try { last = localStorage.getItem(KEY); } catch {}
+  const count = () => fetch('/api/site', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ page: 'home', lastDay: last }) })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => { if (d && d.counted && d.day) { try { localStorage.setItem(KEY, d.day); } catch {} } })
+    .catch(() => {});
+  if ('requestIdleCallback' in window) requestIdleCallback(count, { timeout: 4000 }); else setTimeout(count, 1500);
+})();
+</script>
 <script defer src="/_vercel/insights/script.js"></script>
 </body>
 </html>

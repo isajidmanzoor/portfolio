@@ -418,6 +418,7 @@ kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--border);border
 }
 .mobile-top{display:none;align-items:center;justify-content:space-between;margin-bottom:14px;font-size:12.5px;}
 .mobile-top a{color:var(--text-dimmer);text-decoration:none;}
+.site-stat{color:var(--accent);font-weight:600;white-space:nowrap;}
 </style>
 </head>
 <body>
@@ -3579,12 +3580,53 @@ function streaks() {
   return { current, best };
 }
 
+/* ---------------- site visitors ---------------- */
+// Counts visits to the whole site (portfolio and Job Center) through /api/site. This browser keeps
+// only the date it was last counted (Pakistan time, under site_last_visit), so each browser is one
+// visitor a day. Nothing about the visitor is sent: just the page name and that date.
+const VISIT_KEY = 'site_last_visit';
+const STATS_EVERY = 120e3;
+let siteStats = null;
+const fmtCount = (n) => Number(n || 0).toLocaleString('en-US');
+
+function renderHomeSub() {
+  const el = $('#homeSub');
+  const active = applications.filter((a) => ['applied', 'interview'].includes(a.status)).length;
+  const parts = [new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), `${active} active application${active === 1 ? '' : 's'}`];
+  el.textContent = parts.join(' · ');
+  el.removeAttribute('title');
+  if (!siteStats?.today) return;
+  const t = siteStats.today, all = siteStats.total;
+  const stat = document.createElement('span');
+  stat.className = 'site-stat';
+  stat.textContent = `${fmtCount(t.visitors)} visitor${t.visitors === 1 ? '' : 's'} today · ${fmtCount(all.visitors)} all time`;
+  el.append(' · ', stat);
+  el.title = `Site traffic (portfolio and Job Center, Pakistan time): ${fmtCount(t.views)} page view${t.views === 1 ? '' : 's'} today, ${fmtCount(all.views)} in all.`;
+}
+
+async function loadSiteStats(count) {
+  let last = null;
+  try { last = localStorage.getItem(VISIT_KEY); } catch {}
+  try {
+    const r = await fetch('/api/site', count
+      ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ page: 'job-center', lastDay: last }) }
+      : { cache: 'no-store' });
+    if (!r.ok) return;
+    const d = await r.json();
+    if (!d?.today) return;
+    if (count && d.counted && d.day) { try { localStorage.setItem(VISIT_KEY, d.day); } catch {} }
+    siteStats = d;
+    renderHomeSub();
+  } catch {}
+}
+loadSiteStats(true);
+setInterval(() => { if (!document.hidden) loadSiteStats(false); }, STATS_EVERY);
+
 function renderHome() {
   const h = new Date().getHours();
   $('#greeting').textContent = `${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'}${firstName() ? `, ${firstName()}` : ''}`;
   renderSetup();
-  const active = applications.filter((a) => ['applied', 'interview'].includes(a.status)).length;
-  $('#homeSub').textContent = `${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} · ${active} active application${active === 1 ? '' : 's'}`;
+  renderHomeSub();
 
   // Today: what needs doing, most urgent first.
   const items = [];
