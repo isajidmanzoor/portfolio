@@ -324,6 +324,24 @@ details[open] > .profile-sum::after{content:'Close ▴';}
 .g-steps ol{margin:6px 0 4px 18px;display:flex;flex-direction:column;gap:3px;}
 .g-steps a{color:var(--accent);}
 #quickDlg{width:min(720px,calc(100vw - 24px));}
+#pasteDlg{width:min(760px,calc(100vw - 24px));}
+.ps-steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--text-dim);}
+.ps-steps b{color:var(--text);}
+kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--border);border-bottom-width:2px;border-radius:4px;padding:0 5px;background:var(--panel-alt);color:var(--text);}
+.ps-list{list-style:none;display:flex;flex-direction:column;gap:6px;}
+#psFoot:not(:empty){position:sticky;bottom:0;margin:0 -20px -20px;padding:12px 20px 16px;background:var(--panel);border-top:1px solid var(--border);}
+@media (max-width:700px){#psFoot:not(:empty){margin:0 -16px -20px;padding:12px 16px 16px;}}
+.ps-row{display:grid;grid-template-columns:auto minmax(0,1.3fr) minmax(0,1fr);gap:6px 8px;align-items:center;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);font-size:13px;}
+.ps-row input[type="text"]{font-size:13px;padding:5px 8px;width:100%;}
+.ps-row input[type="checkbox"]{width:16px;height:16px;accent-color:var(--accent);}
+.ps-row .ps-meta{grid-column:2/4;font-size:11.5px;color:var(--text-dimmer);overflow-wrap:anywhere;}
+.ps-row .ps-meta b{color:var(--accent);font-weight:600;}
+.ps-row .ps-warn{color:var(--amber);}
+.ps-row details{grid-column:2/4;font-size:12px;color:var(--text-dimmer);}
+.ps-row summary{cursor:pointer;}
+.ps-row .ps-text{white-space:pre-wrap;color:var(--text-dim);max-height:160px;overflow:auto;margin-top:4px;}
+.ps-row.off{opacity:.55;}
+@media (max-width:560px){.ps-row{grid-template-columns:auto minmax(0,1fr);} .ps-row .ps-co, .ps-row .ps-meta, .ps-row details{grid-column:2;}}
 .qa-sec{border:1px solid var(--border);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;background:var(--panel-alt);}
 .qa-sec h3{font-size:14px;margin:0;font-family:var(--sans);}
 .qa-sec p{font-size:12.5px;color:var(--text-dim);}
@@ -761,6 +779,24 @@ details[open] > .profile-sum::after{content:'Close ▴';}
     <button class="icon-btn" type="button" data-close aria-label="Close">✕</button>
   </div>
   <div class="dlg-body" id="qBody"></div>
+</dialog>
+
+<dialog id="pasteDlg" aria-labelledby="psTitle">
+  <div class="dlg-head">
+    <div><h2 id="psTitle">Paste LinkedIn posts</h2><p>Pulls the email, role, company and city out of each “we’re hiring, send your CV” post you paste. The text is read in this browser only, never uploaded or saved.</p></div>
+    <button class="icon-btn" type="button" data-close aria-label="Close">✕</button>
+  </div>
+  <div class="dlg-body">
+    <ol class="ps-steps">
+      <li><a class="btn small" id="psOpenLi" href="https://www.linkedin.com/search/results/content/" target="_blank" rel="noopener">Open LinkedIn posts with email ↗</a> the newest hiring posts for your field (sign in there).</li>
+      <li>On that page scroll down a little so more posts load, then press <kbd>Ctrl</kbd>+<kbd>A</kbd> and <kbd>Ctrl</kbd>+<kbd>C</kbd>. On a phone, select a post’s text and tap Copy.</li>
+      <li>Paste it below. Job ads from WhatsApp groups, Facebook or emails work too.</li>
+    </ol>
+    <textarea id="psText" rows="5" placeholder="Paste here (Ctrl+V)…" aria-label="Pasted posts"></textarea>
+    <div class="dlg-row"><button class="btn small" type="button" id="psClip">Paste from clipboard</button><button class="btn small" type="button" id="psClear">Clear</button><span class="muted" id="psCount" style="font-size:12.5px;"></span></div>
+    <div id="psOut"></div>
+    <div id="psFoot"></div>
+  </div>
 </dialog>
 
 <dialog id="prepDlg" aria-labelledby="pTitle">
@@ -1729,8 +1765,8 @@ function elsewhereLinks(st) {
 function renderElsewhere() {
   const { q, links } = elsewhereLinks(curState());
   $('#ljElsewhere').innerHTML = `<span class="lbl">Also search${q ? ` “${esc(q)}”` : ''} on</span>` +
-    links.map(([label, url]) => `<a class="btn small" href="${esc(url)}" target="_blank" rel="noopener">${esc(label)} ↗</a>`).join('') +
-    '<span class="why">LinkedIn, Indeed, Rozee and Upwork don’t allow other sites to copy their jobs, so these open the same search on their sites (sign in there to see all of it). Google Jobs gathers listings from all of them and from company websites in one place. “LinkedIn posts with email” finds “we’re hiring, send your CV to …” posts, newest first.</span>';
+    links.map(([label, url]) => `<a class="btn small" href="${esc(url)}" target="_blank" rel="noopener">${esc(label)} ↗</a>${label === 'LinkedIn posts with email' ? '<button class="btn small primary" type="button" data-act="paste">📋 Paste LinkedIn posts</button>' : ''}`).join('') +
+    '<span class="why">LinkedIn, Indeed, Rozee and Upwork don’t allow other sites to copy their jobs, so these open the same search on their sites (sign in there to see all of it). Google Jobs gathers listings from all of them and from company websites in one place. “LinkedIn posts with email” finds “we’re hiring, send your CV to …” posts, newest first: copy that page and press “Paste LinkedIn posts” to send all of them your CV in one go.</span>';
 }
 
 $('#ljCats').addEventListener('click', (e) => {
@@ -2850,11 +2886,14 @@ function myDetailsText() {
   return [...lines, '', intro(), prof.highlight].filter((l) => l != null).join('\n').trim();
 }
 
-function openQuick() {
+// list: jobs from pasted posts; otherwise the Live Jobs shown.
+function openQuick(list) {
   if (needProfile()) return;
-  if (!live.loaded) { toast('Jobs are still loading — try again in a moment.'); return; }
+  const fromPaste = Array.isArray(list);
+  if (!fromPaste && !live.loaded) { toast('Jobs are still loading — try again in a moment.'); return; }
   if (!quick.running) {
-    const shown = filteredJobs();
+    quick.from = fromPaste ? 'paste' : 'live';
+    const shown = fromPaste ? list : filteredJobs();
     const used = emailedAddrs();
     quick.mail = []; quick.site = []; quick.skipped = 0; quick.siteShown = 30;
     if (!quick.find?.running) quick.find = null;
@@ -2899,8 +2938,8 @@ function mailRow(m, i) {
   return `<li class="qa-row${m.state === 'sent' ? ' ok' : m.state === 'failed' ? ' bad' : m.state === 'skipped' ? ' off' : ''}" data-row="m${i}">
     <span class="qa-t" title="${esc(j.title)}">${esc(j.title)}</span><span class="qa-st">${STATE_TXT[m.state]}</span>
     <span class="qa-sub">${esc(j.company)} · ${esc(m.to)}${from}${m.error ? ` — ${esc(m.error)}` : ''}</span>
-    ${manual ? `<div class="qa-acts"><button class="btn small primary" type="button" data-q="gmail" data-i="${i}">Open in Gmail ↗</button><button class="btn small" type="button" data-q="sentok" data-i="${i}">Sent ✓</button><a class="btn small" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">Job post ↗</a>${drop}</div>`
-      : m.found && drop ? `<div class="qa-acts"><a class="btn small" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">Job post ↗</a><a class="btn small" href="https://${esc(m.found.domain)}" target="_blank" rel="noopener">${esc(m.found.domain)} ↗</a>${drop}</div>` : ''}
+    ${manual ? `<div class="qa-acts"><button class="btn small primary" type="button" data-q="gmail" data-i="${i}">Open in Gmail ↗</button><button class="btn small" type="button" data-q="sentok" data-i="${i}">Sent ✓</button>${safeUrl(j.url) ? `<a class="btn small" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">Job post ↗</a>` : ''}${drop}</div>`
+      : m.found && drop ? `<div class="qa-acts">${safeUrl(j.url) ? `<a class="btn small" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">Job post ↗</a>` : ''}<a class="btn small" href="https://${esc(m.found.domain)}" target="_blank" rel="noopener">${esc(m.found.domain)} ↗</a>${drop}</div>` : ''}
   </li>`;
 }
 function siteRow(s, i) {
@@ -2913,19 +2952,19 @@ function siteRow(s, i) {
 }
 function renderQuick() {
   const n = quick.mail.length + quick.site.length;
-  $('#qSub').textContent = `${n} job${n === 1 ? '' : 's'} from the list shown${quick.skipped ? ` · ${quick.skipped} left out (already in your tracker, or that address was already emailed)` : ''}`;
+  $('#qSub').textContent = `${n} job${n === 1 ? '' : 's'} from ${quick.from === 'paste' ? 'the posts you pasted' : 'the list shown'}${quick.skipped ? ` · ${quick.skipped} left out (already in your tracker, or that address was already emailed)` : ''}`;
   const who = `<div class="dlg-row" style="justify-content:space-between;font-size:12.5px;">
     <span>Applying as <b>${esc(prof.name)}</b> · ${esc(prof.email)}${prof.phone ? ` · ${esc(prof.phone)}` : ''} · ${cv ? `CV: <b>${esc(cv.name)}</b>` : '<span class="error">no CV yet</span>'}</span>
     <span class="dlg-row"><button class="btn small" type="button" data-q="details">Edit details</button><button class="btn small" type="button" data-q="cv">${cv ? 'Change CV' : 'Upload CV'}</button></span></div>`;
   if (!n) {
-    $('#qBody').innerHTML = `${who}<div class="empty panel"><p>Nothing left to apply to in this list${quick.skipped ? ': every job shown is already in your tracker or was emailed' : ''}. Change the field or filters to see other jobs.</p></div>`;
+    $('#qBody').innerHTML = `${who}<div class="empty panel"><p>Nothing left to apply to in this list${quick.skipped ? ': every job shown is already in your tracker or was emailed' : ''}. ${quick.from === 'paste' ? 'Paste newer posts to find more.' : 'Change the field or filters to see other jobs.'}</p></div>`;
     return;
   }
   const first = quick.mail.find((m) => m.state === 'ready') || quick.mail[0];
   const prev = first && jobMail(first.job);
   // Every email introduces you the same way, so a list that mixes fields needs narrowing first.
   const fields = new Set(quick.mail.filter((m) => m.state === 'ready').map((m) => jobCat(m.job)));
-  const mixed = fields.size > 1 && !live.cat
+  const mixed = fields.size > 1 && !live.cat && quick.from !== 'paste'
     ? `<p class="qa-warn">These are jobs from ${fields.size} different fields (${esc([...fields].slice(0, 4).join(', '))}${fields.size > 4 ? '…' : ''}), and every email introduces you as ${esc(prof.headline || prof.name)}. Pick your field above Live Jobs first so each email fits the job.</p>` : '';
   const nFound = quick.mail.filter((m) => m.found).length;
   const mailSec = quick.mail.length ? `<section class="qa-sec"><h3>✉ ${quick.mail.length} to apply by email${nFound ? ` <span class="muted" style="font-weight:500;font-size:12.5px;">(${nFound} found on company websites — check the address, Remove any that look wrong)</span>` : ''}</h3>
@@ -2964,7 +3003,7 @@ function findHead() {
   const label = left > FIND_BATCH ? `the next ${FIND_BATCH} of ${left} companies` : `${left} compan${left === 1 ? 'y' : 'ies'}`;
   return done + (left ? `<div class="dlg-row"><button class="btn small primary" type="button" data-q="find" style="white-space:normal;text-align:left;">Find emails on company websites (${label})</button><span class="muted" style="font-size:12px;">Only addresses the company itself publishes (careers@, hr@, jobs@ …), never guessed.</span></div>` : '');
 }
-const quickSource = (m) => `Live Jobs (${m.job.source}) · Quick apply${m.found ? ` · email from ${m.found.domain}` : ''}`;
+const quickSource = (m) => `${m.job.pasted ? `Pasted ${m.job.source}` : `Live Jobs (${m.job.source})`} · Quick apply${m.found ? ` · email from ${m.found.domain}` : ''}`;
 const findRefresh = () => { const el = $('#qFind'); if (el) el.innerHTML = findHead(); };
 // Moves the company's jobs to the email list: one email per address, so a second job at the
 // same company stays in the site list.
@@ -3097,6 +3136,261 @@ $('#qBody').addEventListener('click', async (e) => {
   else if (act === 'find') findCompanyEmails();
   else if (act === 'findstop') { if (quick.find) quick.find.stop = true; findRefresh(); }
 });
+
+/* ---------------- paste LinkedIn posts ---------------- */
+// LinkedIn doesn't let other sites read its posts, so nothing here fetches them. You copy the posts
+// you see (LinkedIn's "posts with email" search, newest first, or job ads from WhatsApp, Facebook or
+// an email) and paste them. The text is read in this browser only and isn't saved: each post's
+// email, role, company, city and age are picked out, and the posts go to Quick apply.
+const pasted = { jobs: [], noEmail: 0, dupes: 0, linkedin: false };
+const FREE_MAIL = /@(?:gmail|googlemail|yahoo|ymail|rocketmail|hotmail|outlook|live|msn|icloud|me|aol|proton(?:mail)?|pm|gmx|mail|yandex|zoho)\.[a-z.]+$/i;
+// Lines LinkedIn's page adds around a post (buttons, counts, labels, hashtags): not what was written.
+const LI_NOISE = /^(?:feed post(?: number \d+)?|like|comment|repost|send|share|follow|following|connect|message|\+\s*follow|…?\s*(?:see )?more|see (?:more|less|translation)|show translation|translated|edited|promoted|verified|premium|view my (?:portfolio|services|newsletter|website)|book an appointment|visible to anyone on or off linkedin|activate to view larger image.*|no alternative text description for this image|your document has finished loading|.*\b(?:reacted to|commented on|reposted|likes?|loves?|celebrates|supports|finds this (?:insightful|funny|interesting))\s+this|[\d,.]+\s*k?\s*(?:comments?|reposts?|reactions?|likes?|followers?|impressions?)?|•?\s*(?:1st|2nd|3rd\+?|you)|(?:hashtag\s*)?#[\w-]+(?:[\s,]+(?:hashtag\s*)?#[\w-]+)*)$/i;
+// "5h •", "2d • Edited •", "3 hours ago": where the poster's name and headline end.
+const TIME_LINE = /^\d{1,2}\s*(?:mo|yr|min|m|h|d|w|y)\s*•|\b\d{1,2}\s+(?:minute|hour|day|week|month|year)s?\s+ago\b/i;
+const POST_START = /hiring|vacanc|opening|looking for|seeking|\bjobs?\b|position|\brole\b|required|needed|wanted|urgent|join (?:us|our)|opportunit|career|recruit|internship/i;
+const POST_ROLE = /\b(?:engineers?|developers?|programmers?|managers?|executives?|specialists?|analysts?|designers?|interns?(?:hip)?|officers?|assistants?|leads?|testers?|s?qa|writers?|marketers?|associates?|consultants?|coordinators?|representatives?|agents?|accountants?|administrators?|architects?|scientists?|recruiters?|teachers?|tutors?|lecturers?|editors?|strategists?|technicians?|supervisors?|head of|directors?|trainees?|operators?|experts?|freelancers?|bdms?|bdes?|csrs?|receptionists?|generalists?|animators?|photographers?|videographers?|copywriters?|nurses?|doctors?|pharmacists?|cashiers?|drivers?|chefs?|seo|devops|full[- ]?stack|front[- ]?end|back[- ]?end|mern|mean)\b/i;
+const NOT_ROLE_LINE = /@|https?:|www\.|\b(?:experience|exp|salary|location|skills?|responsibilit\w*|requirements?|qualifications?|apply|send|share|email|e-mail|cv|resume|years?|yrs|dm|inbox|comments?|interested|contact|whatsapp|call|timings?|shift|benefits?|package|perks?)\b/i;
+const NOT_A_ROLE = /^(?:multiple|several|various|the following|following|immediate(?:ly)?|urgent(?:ly)?|talented|passionate|people|candidates?|positions?|roles?|you|someone|individuals?|professionals?|freshers?)\b/i;
+const NAME_STOP = /^(?:we|i|our|the|team|company|who|this|it|they|you|he|she|us|my|a|an|hiring|join|apply|job|jobs|remote|onsite|hybrid|urgent|now|today|location|position|role|dear|hello|hi|linkedin|pakistan|send|share|email|please|interested)$/i;
+const WORK_MODE = { remote: 'Remote', onsite: 'Onsite', 'on-site': 'Onsite', hybrid: 'Hybrid', wfh: 'Remote', 'work from home': 'Remote' };
+const TIME_UNIT = { min: 6e4, m: 6e4, minute: 6e4, h: 36e5, hour: 36e5, d: 864e5, day: 864e5, w: 6048e5, week: 6048e5, mo: 2592e6, month: 2592e6, y: 31536e6, yr: 31536e6, year: 31536e6 };
+const hashStr = (s) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return (h >>> 0).toString(36); };
+const compact = (s) => lc(s).replace(/[^a-z0-9]/g, '');
+const cleanLine = (s) => String(s || '').replace(/\p{Extended_Pictographic}|️|‍/gu, '')
+  .replace(/^[\s>•·▪●◦■□►▶➤➡→✓✔☑*+|#(\-–—]+/, '').replace(/^\d{1,2}[.)]\s+/, '')
+  .replace(/(?:\s+#[\w-]+)+\s*$/, '').replace(/[\s:;,.!|\-–—]+$/, '').replace(/\s+/g, ' ').trim();
+
+// "We're hiring a Senior QA Engineer to join our team in Lahore" → "Senior QA Engineer".
+function trimRole(s) {
+  let r = cleanLine(s)
+    .replace(/^(?:we(?:'|’)?re|we are|is|are|now|currently|urgently|actively)\s+/i, '')
+    .replace(/^(?:hiring|looking for|seeking|searching for|recruiting|in need of|need(?:ed)?|required|wanted|vacancy for|opening for|position of|role of)\b\s*[:\-–!]*\s*/i, '')
+    .replace(/^(?:an?|the|for(?:\s+an?|\s+the)?)\s+/i, '')
+    .replace(/^(?:urgent(?:ly)?|immediate)\s*(?:hiring|opening|requirement)?\s*[:\-–]?\s*/i, '')
+    .replace(/^(?:experienced|talented|passionate|skilled|motivated|dedicated|dynamic|energetic|enthusiastic|qualified|proactive|creative|results?-driven)\s+/i, '')
+    .replace(/\s+(?:to join|to work|to help|who|that|with|based in|based|for|at|in our|in(?! test\b)|from|on)\b.*$/i, '')
+    .replace(/\s[|–—-]\s.*$/, '')
+    .replace(/[\s:;,.!|\-–—]+$/, '').trim();
+  return r.length >= 3 && r.length <= 70 && POST_ROLE.test(r) && !NOT_A_ROLE.test(r) ? r : '';
+}
+function roleCandidates(lines, text) {
+  const out = [];
+  // "Accountant" and "Accountant (ACCA part qualified)" are the same role.
+  const key = (r) => lc(r).replace(/\s*\(.*?\)\s*/g, ' ').trim();
+  const add = (s) => { const r = trimRole(s); if (r && !out.some((c) => key(c) === key(r))) out.push(r); };
+  for (const l of lines) { const m = l.match(/^[^\w]*(?:position|role|job\s*title|title|designation|vacancy|post|opening|job)\s*(?:name|title)?\s*[:：\-–—]\s*(.+)$/i); if (m) add(m[1]); }
+  for (const m of text.matchAll(/(?:hiring|looking for|seeking|searching for|recruiting|in need of|\bneed(?:ed)?|\brequired|\bwanted|vacancy for|opening for|position of|role of)\s*[:\-–!]*\s*(?:an?\s+|the\s+)?[^\n.!?,;|#@()]{3,70}/gi)) add(m[0]);
+  // Roman Urdu: "zaroorat hai ek Video Editor ki", "SEO Executive chahiye".
+  for (const m of text.matchAll(/(?:zaroorat|zarurat|zarorat)\s+(?:hai\s+)?(?:ek\s+|aik\s+)?([^\n.!?,;|#@()]{3,50}?)\s+(?:ki|ka|ke)\b|([^\n.!?,;|#@()]{3,50}?)\s+(?:ki|ka)\s+(?:zaroorat|zarurat|zarorat)|([^\n.!?,;|#@()]{3,50}?)\s+(?:chahiye|chahye|chaheye)/gi)) add(m[1] || m[2] || m[3]);
+  for (const l of lines) if (l.length <= 80 && !NOT_ROLE_LINE.test(l)) add(l);
+  // Last: a capitalised name of a role inside a longer sentence ("… for the Flutter Developer role").
+  for (const m of text.matchAll(/\b((?:[A-Z][\w.+#/&-]*\s+){0,3}(?:Engineer|Developer|Programmer|Manager|Executive|Specialist|Analyst|Designer|Intern|Officer|Assistant|Tester|Writer|Marketer|Associate|Consultant|Coordinator|Representative|Agent|Accountant|Administrator|Architect|Scientist|Recruiter|Teacher|Tutor|Lecturer|Editor|Strategist|Technician|Supervisor|Director|Trainee|Operator|Freelancer|Receptionist|Generalist|Animator|Photographer|Videographer|Copywriter|Nurse|Pharmacist|Cashier|Driver|Chef)s?)\b/g)) add(m[1]);
+  return out;
+}
+// Of the roles a post lists, the one closest to your field and skills.
+function bestRole(roles) {
+  const mine = new Set(`${myField()} ${FIELD_QUERY[myField()] || ''} ${prof.headline || ''} ${mySkills().join(' ')}`.toLowerCase().match(/[a-z+#.]{2,}/g) || []);
+  let best = roles[0], top = 0;
+  for (const r of roles) { const n = (lc(r).match(/[a-z+#.]{2,}/g) || []).filter((w) => mine.has(w)).length; if (n > top) { top = n; best = r; } }
+  return best;
+}
+const domainName = (email) => {
+  if (!email || FREE_MAIL.test(email)) return '';
+  const parts = email.split('@')[1].split('.');
+  while (parts.length > 1 && /^(?:com|net|org|co|io|ai|pk|uk|us|ae|sa|qa|in|biz|info|tech|app|dev|edu|gov|tv|me|xyz|online|site|store|agency|digital|solutions|test)$/i.test(parts.at(-1))) parts.pop();
+  return parts.at(-1) || '';
+};
+function companyFrom(text, email) {
+  const out = [];
+  const add = (s) => {
+    const c = cleanLine(s).replace(/['’]s$/i, '').replace(/\s+(?:is|are|has|have|team|family)\b.*$/i, '').trim();
+    const first = c.split(/\s+/)[0] || '';
+    if (c.length < 2 || c.length > 50 || NAME_STOP.test(first) || CITIES.some((x) => lc(x) === lc(c)) || (POST_ROLE.test(c) && !/\b(?:solutions|technologies|tech|labs|systems|group|pvt|ltd|inc|llc|studio|agency)\b/i.test(c))) return;
+    if (!out.some((x) => lc(x) === lc(c))) out.push(c);
+  };
+  for (const m of text.matchAll(/^[^\w\n]*(?:company|organi[sz]ation|employer|client|firm)\s*(?:name)?\s*[:：\-–—]\s*(.+)$/gim)) add(m[1]);
+  for (const m of text.matchAll(/(?:^|[\s(,])([A-Z][\w&.'’-]*(?:\s+(?:[A-Z][\w&.'’-]*|&|of|and)){0,4})\s+(?:is|are)\s+(?:currently\s+|actively\s+|now\s+)?(?:hiring|looking|seeking|recruiting|expanding|growing)/g)) add(m[1]);
+  for (const m of text.matchAll(/\bjoin(?:ing)?\s+(?:us\s+at\s+|the\s+team\s+at\s+|our\s+team\s+at\s+|team\s+)?([A-Z][\w&.'’-]*(?:\s+[A-Z][\w&.'’-]*){0,3})/g)) add(m[1]);
+  for (const m of text.matchAll(/\s(?:at|@)\s+([A-Z][\w&.'’-]*(?:\s+[A-Z][\w&.'’-]*){0,3})/g)) add(m[1]);
+  const dn = domainName(email);
+  if (!dn) return out[0] || '';
+  // A company address: its domain says who it is; the post's own spelling of the name wins.
+  const d = compact(dn);
+  return out.find((c) => compact(c).includes(d) || (compact(c).length >= 4 && d.includes(compact(c)))) || dn.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
+}
+function locationFrom(text) {
+  const lab = text.match(/^[^\w\n]*(?:job\s*)?(?:location|city|based in|office)\s*[:：\-–—]\s*(.{2,40})$/im);
+  const city = lab ? cleanLine(lab[1]) : CITIES.find((c) => new RegExp(`\\b${c}\\b`, 'i').test(text)) || '';
+  const m = text.match(/\b(remote|on-?site|hybrid|wfh|work from home)\b/i);
+  const mode = m ? WORK_MODE[lc(m[1]).replace(/^on-?site$/, 'onsite')] || '' : '';
+  return [city, mode && !lc(city).includes(lc(mode)) ? mode : ''].filter(Boolean).join(' · ');
+}
+
+// Splits pasted text into posts. On a copied LinkedIn page every post ends with its
+// Like · Comment · Repost · Send bar. Elsewhere (and as a backstop) a post ends with the paragraph
+// that has its email; the hashtags or details after it stay with that post.
+function splitPosts(raw) {
+  const t = String(raw || '').replace(/\r/g, '').replace(/[   ]/g, ' ').replace(/[​‌‎‏﻿]/g, '');
+  const BAR = /\n[ \t]*Like[ \t]*\n[ \t]*Comment[ \t]*\n[ \t]*(?:Repost|Share)[ \t]*\n[ \t]*Send\b|^[ \t]*Feed post\b.*$/gim;
+  const linkedin = (t.match(BAR) || []).length > 0;
+  const posts = [];
+  for (const part of linkedin ? t.split(BAR) : [t]) {
+    let cur = null;
+    for (const p of part.split(/\n[ \t]*(?:[-=*_~•·]{3,}[ \t]*)?\n/).map((x) => x.trim()).filter(Boolean)) {
+      const mail = findEmails(p).length > 0;
+      const starts = POST_START.test(p) || POST_ROLE.test(p);
+      // After a post's email: its tail (hashtags, city, a second address), unless a new ad starts.
+      if (cur?.closed && (!starts || (!mail && !POST_START.test(p)))) { cur.paras.push(p); continue; }
+      if (!cur || cur.closed) { cur = { paras: [], closed: false }; posts.push(cur); }
+      cur.paras.push(p);
+      if (mail) cur.closed = true;
+    }
+  }
+  return { linkedin, posts: posts.map((p) => p.paras.join('\n\n')) };
+}
+function readPost(block, linkedin) {
+  const lines = block.split('\n').map((l) => l.trim()).filter((l) => l && !LI_NOISE.test(l));
+  if (!lines.length) return null;
+  const text = lines.join('\n');
+  const me = lc(prof.email || '');
+  const emails = findEmails(text).filter((e) => e !== me && EMAIL_OK.test(e) && !NOT_FOR_APPLYING.test(e.split('@')[0]));
+  const url = (text.match(/https?:\/\/[^\s<>()[\]"']+/g) || []).map((u) => u.replace(/[.,;:!?]+$/, ''))
+    .find((u) => safeUrl(u) && !/linkedin\.com\/(?:in|company|feed|search|hashtag|school|pulse|posts)\b/i.test(u)) || '';
+  if (!emails.length && !url) return { none: true, hiring: POST_START.test(text) && POST_ROLE.test(text) };
+  // The poster's name and headline come before the "5h •" line; the post itself after it.
+  const k = lines.findIndex((l, i) => i < 10 && TIME_LINE.test(l));
+  const body = k >= 0 ? lines.slice(k + 1) : lines;
+  const bodyText = body.join('\n');
+  const roles = roleCandidates(body, bodyText);
+  const title = roles.length ? bestRole(roles) : '';
+  const pm = text.match(/(?:^|\n)\s*(\d{1,2})\s*(mo|yr|min|m|h|d|w|y)\s*•/i) || text.match(/\b(\d{1,2})\s+(minute|hour|day|week|month|year)s?\s+ago\b/i);
+  const to = emails[0] || '';
+  return {
+    id: `p${hashStr(`${to}|${url}|${title}`)}`,
+    title: title || cleanLine(prof.headline || '').replace(/^(?:an?|the)\s+/i, '').split(/\s*[|·,]\s*/)[0] || myField(),
+    guessed: !title,
+    others: roles.filter((r) => r !== title).slice(0, 4),
+    company: companyFrom(text, to),
+    location: locationFrom(bodyText),
+    remote: /\b(?:remote|wfh|work from home)\b/i.test(bodyText),
+    openToPK: true,
+    url,
+    posted: pm ? trueNow() - Number(pm[1]) * (TIME_UNIT[lc(pm[2])] || 0) : 0,
+    contacts: emails,
+    source: linkedin ? 'LinkedIn post' : 'pasted post',
+    category: myField(),
+    score: 0, reasons: [], skills: [], tags: [],
+    summary: bodyText.slice(0, 2000),
+    text: bodyText,
+    pasted: true,
+    pick: true,
+  };
+}
+function readPosts(raw) {
+  const { linkedin, posts } = splitPosts(raw);
+  const jobs = [], keys = new Set();
+  let noEmail = 0, dupes = 0;
+  for (const p of posts) {
+    const j = readPost(p, linkedin);
+    if (!j) continue;
+    if (j.none) { if (j.hiring) noEmail++; continue; }
+    const key = j.contacts[0] || j.url;
+    if (keys.has(key)) { dupes++; continue; }
+    keys.add(key);
+    jobs.push(j);
+  }
+  return { linkedin, jobs, noEmail, dupes };
+}
+
+const psText = $('#psText');
+function readPasted() {
+  Object.assign(pasted, readPosts(psText.value));
+  renderPasted();
+}
+const pastedDone = (j) => (j.contacts[0] && emailedAddrs().has(j.contacts[0]) ? 'already emailed' : tracked(j) ? 'already in your tracker' : '');
+function pastedRow(j, i) {
+  const done = pastedDone(j);
+  if (done && j.pick && !j.touched) j.pick = false;
+  const to = j.contacts[0];
+  let host = '';
+  try { host = j.url ? new URL(j.url).hostname.replace(/^www\./, '') : ''; } catch { host = ''; }
+  const meta = [
+    to ? `<b>${esc(to)}</b>` : `<span>no email · apply link: ${esc(host)}</span>`,
+    j.contacts.length > 1 ? `also ${esc(j.contacts.slice(1).join(', '))}` : '',
+    j.location ? esc(j.location) : '',
+    j.posted ? `posted ${esc(ago(j.posted))}` : '',
+    j.others.length ? `also hiring: ${esc(j.others.join(', '))}` : '',
+    j.guessed ? '<span class="ps-warn">role not in the post — check it</span>' : '',
+    done ? `<span class="ps-warn">${done}</span>` : '',
+  ].filter(Boolean).join(' · ');
+  return `<li class="ps-row${j.pick ? '' : ' off'}" data-i="${i}">
+    <input type="checkbox" data-ps="pick"${j.pick ? ' checked' : ''} aria-label="Apply to this one">
+    <input type="text" data-ps="title" value="${esc(j.title)}" aria-label="Role" placeholder="Role">
+    <input type="text" class="ps-co" data-ps="company" value="${esc(j.company)}" aria-label="Company" placeholder="Company">
+    <div class="ps-meta">${meta}</div>
+    <details><summary>Show the post</summary><div class="ps-text">${esc(j.text.slice(0, 1200))}</div></details>
+  </li>`;
+}
+function renderPastedFoot() {
+  const picked = pasted.jobs.filter((j) => j.pick);
+  const mails = picked.filter((j) => j.contacts[0]).length;
+  const links = picked.length - mails;
+  $('#psFoot').innerHTML = pasted.jobs.length ? `<div class="dlg-row">
+    <button class="btn primary" type="button" data-ps="apply"${picked.length ? '' : ' disabled'}>Apply to ${picked.length} →</button>
+    <button class="btn small" type="button" data-ps="copy"${mails ? '' : ' disabled'}>Copy ${mails} email${mails === 1 ? '' : 's'}</button>
+    <span class="muted" style="font-size:12px;">Opens Quick apply: ${mails} by email${links ? `, ${links} on their site` : ''}, with your CV and message.</span></div>` : '';
+}
+function renderPasted() {
+  const n = pasted.jobs.length, has = !!psText.value.trim();
+  const extra = [pasted.noEmail ? `${pasted.noEmail} hiring post${pasted.noEmail === 1 ? '' : 's'} with no email or link (they ask for a DM or comment)` : '', pasted.dupes ? `${pasted.dupes} repeat${pasted.dupes === 1 ? '' : 's'} left out` : ''].filter(Boolean).join(' · ');
+  $('#psCount').textContent = has ? `${n} post${n === 1 ? '' : 's'} to apply to${extra ? ` · ${extra}` : ''}` : '';
+  $('#psOut').innerHTML = n ? `<ul class="ps-list">${pasted.jobs.map(pastedRow).join('')}</ul>`
+    : has ? '<div class="empty panel"><p>No email address or apply link in this text. Copy whole posts (on LinkedIn: <kbd>Ctrl</kbd>+<kbd>A</kbd> on the search page, then <kbd>Ctrl</kbd>+<kbd>C</kbd>), or posts that say “send your CV to …”.</p></div>' : '';
+  renderPastedFoot();
+}
+function openPaste() {
+  const st = curState();
+  const li = elsewhereLinks({ ...st, cat: st.cat || myField() }).links.find(([label]) => label === 'LinkedIn posts with email');
+  if (li) $('#psOpenLi').href = li[1];
+  renderPasted();
+  if (!$('#pasteDlg').open) $('#pasteDlg').showModal();
+  if (!psText.value) psText.focus();
+}
+let psTimer = null, psJustPasted = false;
+psText.addEventListener('paste', () => { psJustPasted = true; });
+psText.addEventListener('input', () => {
+  clearTimeout(psTimer);
+  if (psJustPasted) { psJustPasted = false; readPasted(); } else psTimer = setTimeout(readPasted, 300);
+});
+$('#psClip').hidden = !navigator.clipboard?.readText;
+$('#psClip').addEventListener('click', async () => {
+  try {
+    const t = await navigator.clipboard.readText();
+    if (!t.trim()) { toast('The clipboard is empty — copy the posts first.'); return; }
+    psText.value = t; readPasted();
+  } catch { toast('The browser didn’t allow reading the clipboard — click the box and press Ctrl+V.'); psText.focus(); }
+});
+$('#psClear').addEventListener('click', () => { psText.value = ''; readPasted(); psText.focus(); });
+$('#psOut').addEventListener('input', (e) => {
+  const el = e.target.closest('[data-ps]'), row = e.target.closest('[data-i]');
+  if (!el || !row) return;
+  const j = pasted.jobs[+row.dataset.i];
+  if (el.dataset.ps === 'pick') { j.pick = el.checked; j.touched = true; row.classList.toggle('off', !j.pick); renderPastedFoot(); }
+  else if (el.dataset.ps === 'title') { j.title = el.value.trim() || j.title; j.guessed = false; }
+  else if (el.dataset.ps === 'company') j.company = el.value.trim();
+});
+$('#psFoot').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-ps]');
+  if (!b) return;
+  const picked = pasted.jobs.filter((j) => j.pick);
+  if (b.dataset.ps === 'apply' && picked.length) { $('#pasteDlg').close(); openQuick(picked); }
+  else if (b.dataset.ps === 'copy') {
+    const list = [...new Set(picked.map((j) => j.contacts[0]).filter(Boolean))];
+    toast((await copyText(list.join(', '))) ? `${list.length} email${list.length === 1 ? '' : 's'} copied.` : 'Could not copy — select them in the list instead.');
+  }
+});
+$('#ljElsewhere').addEventListener('click', (e) => { if (e.target.closest('[data-act="paste"]')) openPaste(); });
 
 /* ---------------- dashboard ---------------- */
 const GOAL_KEY = 'jc_weekly_goal';
