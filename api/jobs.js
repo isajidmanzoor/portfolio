@@ -68,6 +68,8 @@ export function scoreJob(job) {
   else if (/\b(?:junior|jr\.?|associate|mid|intermediate|entry)\b/i.test(job.title)) { score += 6; reasons.push('Junior/mid level'); }
   if (job.openToPK) { score += 12; reasons.push('Open to Pakistan'); }
   else if (job.remote) score += 3;
+  // Sajid lives in Lahore: an on-site or hybrid job there is as good as a remote one.
+  if (/\blahore\b/i.test(job.location || '')) { score += 4; reasons.push('In Lahore'); }
   const ageDays = job.posted ? (Date.now() - job.posted) / 864e5 : 99;
   if (ageDays <= 3) score += 4;
   else if (ageDays > 30) score -= 8;
@@ -92,6 +94,12 @@ const money = (min, max, currency, period) => {
 async function getJson(url) {
   const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+async function postJson(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'User-Agent': UA, Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS) });
+  if (!r.ok) throw new Error(r.status === 403 || r.status === 401 ? 'API key rejected' : `HTTP ${r.status}`);
   return r.json();
 }
 
@@ -188,7 +196,37 @@ async function arbeitnow() {
   }));
 }
 
-const SOURCES = { Himalayas: himalayas, Remotive: remotive, RemoteOK: remoteok, Jobicy: jobicy, Arbeitnow: arbeitnow };
+// Jooble: one search across job sites in Pakistan (local boards and company career pages), so
+// it brings Lahore/Karachi/Islamabad and Pakistan-remote QA jobs the remote boards never list.
+// Needs a free API key (https://jooble.org/api/about) in the JOOBLE_API_KEY environment
+// variable; without it the source is skipped and the page shows that it needs setting up.
+// Replies are kept for 30 minutes per server instance so the key's request quota lasts.
+const PK_PLACE = /\b(?:pakistan|lahore|karachi|islamabad|rawalpindi|faisalabad|multan|peshawar|quetta|sialkot|gujranwala|hyderabad|remote)\b/i;
+let joobleCache = { at: 0, jobs: null };
+async function jooble() {
+  const key = (process.env.JOOBLE_API_KEY || '').trim();
+  if (!key) { const e = new Error('needs a free API key (JOOBLE_API_KEY)'); e.setup = true; throw e; }
+  if (joobleCache.jobs && Date.now() - joobleCache.at < 30 * 60e3) return joobleCache.jobs;
+  const searches = ['QA Engineer', 'SQA Engineer', 'Software Tester', 'QA Automation'];
+  const pages = await Promise.allSettled(searches.map((keywords) =>
+    postJson(`https://jooble.org/api/${encodeURIComponent(key)}`, { keywords, location: 'Pakistan', page: '1', ResultOnPage: '50' })));
+  if (pages.every((p) => p.status === 'rejected')) throw pages[0].reason;
+  const jobs = pages.filter((p) => p.status === 'fulfilled').flatMap((p) => p.value.jobs || []).map((x) => {
+    const loc = strip(x.location) || 'Pakistan';
+    return {
+      source: 'Jooble', title: strip(x.title), company: strip(x.company) || 'Company not listed',
+      location: loc, remote: /\b(?:remote|work\s+from\s+home|wfh)\b/i.test(`${x.title} ${x.type} ${x.location} ${x.snippet}`),
+      // Searched in Pakistan: the job is in a Pakistani city or remote from Pakistan.
+      openToPK: PK_PLACE.test(loc) || !x.location,
+      tags: [x.type].filter(Boolean).map(strip), url: x.link, posted: toMs(x.updated),
+      salaryText: strip(x.salary), text: strip(x.snippet), blurb: strip(x.snippet), contacts: findEmails(x.snippet),
+    };
+  });
+  joobleCache = { at: Date.now(), jobs };
+  return jobs;
+}
+
+const SOURCES = { Himalayas: himalayas, Remotive: remotive, RemoteOK: remoteok, Jobicy: jobicy, Arbeitnow: arbeitnow, Jooble: jooble };
 
 function hashId(s) {
   let h = 0;
@@ -240,7 +278,7 @@ export default async function handler(req, res) {
   const results = await Promise.allSettled(names.map((n) => SOURCES[n]()));
   const sources = names.map((name, i) => {
     const r = results[i];
-    return r.status === 'fulfilled' ? { name, ok: true, count: r.value.length } : { name, ok: false, error: String(r.reason?.message || r.reason).slice(0, 80) };
+    return r.status === 'fulfilled' ? { name, ok: true, count: r.value.length } : { name, ok: false, ...(r.reason?.setup ? { setup: true } : {}), error: String(r.reason?.message || r.reason).slice(0, 80) };
   });
   const all = results.filter((r) => r.status === 'fulfilled').flatMap((r) => r.value);
   const jobs = rank(all);

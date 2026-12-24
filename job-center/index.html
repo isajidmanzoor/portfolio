@@ -156,6 +156,7 @@ input[type="date"]{color-scheme:dark;}
 .src{font-family:var(--mono);font-size:10px;border-radius:8px;padding:1px 7px;border:1px solid var(--border);color:var(--text-dimmer);}
 .src.ok{color:var(--text-dim);}
 .src.down{color:var(--red);border-color:rgba(242,125,125,.5);}
+.src.setup{color:var(--text-dimmer);border-style:dashed;}
 .lj-list{display:flex;flex-direction:column;gap:12px;}
 .lj-card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px 18px;display:grid;grid-template-columns:auto 1fr;gap:4px 14px;}
 .lj-card.is-new{border-color:rgba(126,224,160,.45);}
@@ -417,7 +418,7 @@ dialog::backdrop{background:rgba(5,7,10,.7);}
     <!-- LIVE JOBS -->
     <section class="view" id="view-live" hidden>
       <h1 tabindex="-1">Live QA Jobs</h1>
-      <p class="sub">Software QA and testing roles from five job boards, refreshed every 15 minutes and scored for your profile (Playwright, API testing, about 2 years’ experience, based in Lahore).</p>
+      <p class="sub">Software QA and testing roles from remote job boards and Pakistani job sites (through Jooble), refreshed every 15 minutes and scored for your profile (Playwright, API testing, about 2 years’ experience, based in Lahore).</p>
       <div class="toolbar">
         <input type="search" id="ljSearch" placeholder="Filter (e.g. playwright, fintech, junior)" aria-label="Filter jobs">
         <select id="ljSort" aria-label="Sort jobs">
@@ -1234,10 +1235,12 @@ function renderLive() {
   if (!live.loaded) return;
   const d = live.data;
   const list = filteredJobs();
-  const ok = d.sources.filter((s) => s.ok);
-  $('#ljStatus').textContent = `${list.length} of ${live.jobs.length} QA jobs shown · ${d.totalScanned} listings scanned from ${ok.length} of ${d.sources.length} sources · updated ${ago(d.updated)}`;
-  // Per board: listings scanned → QA jobs kept → of those, open to Pakistan.
+  const ok = d.sources.filter((s) => s.ok), active = d.sources.filter((s) => !s.setup);
+  $('#ljStatus').textContent = `${list.length} of ${live.jobs.length} QA jobs shown · ${d.totalScanned} listings scanned from ${ok.length} of ${active.length} sources · updated ${ago(d.updated)}`;
+  // Per board: listings scanned → QA jobs kept → of those, open to Pakistan. A board that needs an
+  // API key before it can be used says so instead of looking broken.
   $('#ljSources').innerHTML = d.sources.map((s) => {
+    if (s.setup) return `<span class="src setup" title="${esc(`${s.name} is not set up yet: it ${s.error}. Get a free key at jooble.org/api/about and add it in Vercel → Settings → Environment Variables.`)}">⚙ ${esc(s.name)} · needs key</span>`;
     const qa = live.jobs.filter((j) => j.source === s.name), pk = qa.filter((j) => j.openToPK).length;
     return `<span class="src ${s.ok ? 'ok' : 'down'}" title="${esc(s.ok ? `${s.count} listings scanned · ${qa.length} QA jobs · ${pk} open to Pakistan` : `Unavailable: ${s.error}`)}">${s.ok ? '✓' : '✕'} ${esc(s.name)}${s.ok ? ` ${qa.length} QA${$('#fPk').checked ? ` · ${pk} PK` : ''}` : ''}</span>`;
   }).join('');
