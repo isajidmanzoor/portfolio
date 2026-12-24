@@ -1367,7 +1367,7 @@ function download(name, text, type) {
 // stays on this device: upload it there once).
 $('#exportJson').addEventListener('click', () => {
   if (!applications.length && !profileReady()) { $('#backupMsg').textContent = 'Nothing to export yet.'; return; }
-  download(`job-center-backup-${today()}.json`, JSON.stringify({ app: 'job-center', v: 2, profile: prof, applications }, null, 2), 'application/json');
+  download(`job-center-backup-${today()}.json`, JSON.stringify({ app: 'job-center', v: 3, profile: prof, applications, sent: sentLoad() }, null, 2), 'application/json');
 });
 $('#exportCsv').addEventListener('click', () => {
   if (!applications.length) { $('#backupMsg').textContent = 'Nothing to export yet.'; return; }
@@ -1392,7 +1392,10 @@ $('#importFile').addEventListener('change', async (e) => {
     let added = 0;
     for (const a of data) {
       if (a && typeof a === 'object' && addApplication(a).app) added++;
+      // What the other device emailed counts here too, so it is never emailed twice.
+      for (const m of Array.isArray(a?.emails) ? a.emails : []) if (m?.to) sentAdd({ to: String(m.to).toLowerCase(), co: companyKey(a.company), company: String(a.company || ''), role: String(a.role || ''), rk: roleKey(a.role), link: a.link || '', date: m.date || a.date || today(), at: Date.parse(m.date || a.date) || 0, via: m.via || '' });
     }
+    for (const e of Array.isArray(raw?.sent) ? raw.sent : []) if (e && typeof e === 'object' && e.to) sentAdd({ ...e, to: String(e.to).toLowerCase(), co: companyKey(e.company), rk: roleKey(e.role), at: +e.at || Date.parse(e.date) || 0 });
     $('#backupMsg').textContent = `Imported ${added} application${added === 1 ? '' : 's'}${data.length - added ? `, skipped ${data.length - added} already tracked or invalid` : ''}${p ? ' and the profile' : ''}.`;
     refreshAll();
   } catch { $('#backupMsg').textContent = 'That file is not a Job Center JSON export.'; }
@@ -2747,6 +2750,7 @@ async function sendOne({ to, subject, text, withCv, copyToMe = false }, token) {
   const data = await res.json().catch(() => ({ error: `The server answered HTTP ${res.status}.` }));
   if (res.ok && data.ok) return attachment ? 'sent with CV' : 'sent';
   if (res.status === 401) { store.set(KEY_KEY, ''); renderSendUi(); }
+  if (res.status === 409 && data.dup) throw Object.assign(new Error(data.error || 'Already emailed today.'), { dup: true });
   throw Object.assign(new Error(data.error || `Sending failed (HTTP ${res.status}).`), { stop: [401, 429, 503].includes(res.status) });
 }
 function renderSendUi() {
@@ -2919,6 +2923,7 @@ function logEmailed({ company, role, link = '', skills = [], source = '', appId 
   if (!app) return null;
   app.email = to;
   app.emails.push({ to, date: today(), via });
+  sentAdd(sentEntry(to, { company, role, link }, via));
   app.notes = `${app.notes ? `${app.notes}\n` : ''}Emailed ${to} on ${today()} (${via}).`;
   if (app.status === 'saved') setStatus(app, 'applied'); else { saveApplications(); refreshAll(); }
   const c = store.get('jc_mail_count', {});
@@ -2926,9 +2931,9 @@ function logEmailed({ company, role, link = '', skills = [], source = '', appId 
   return app;
 }
 function alreadyEmailed(to) {
-  const app = compose.appId ? applications.find((a) => a.id === compose.appId) : null;
-  const prev = app?.emails.find((m) => m.to === to);
-  return !prev || confirm(`You already emailed ${to} on ${prev.date}. Send again?`);
+  if (compose.kind !== 'email') return true;
+  const why = dupReason({ company: compose.company, title: compose.role, url: compose.link }, to, null, null, { fresh: true, tracker: false });
+  return !why || confirm(`${why[0].toUpperCase()}${why.slice(1)}. Send again anyway?`);
 }
 
 $('#mailForm').addEventListener('submit', async (e) => {
@@ -3027,10 +3032,10 @@ $('#emailGenBtn').addEventListener('click', () => {
 // go in a list to open, apply and tick off: other sites don't let a website fill in their forms.
 const QUICK_DAILY = 25;
 let SEND_GAP_MS = 8000;
-const quick = { mail: [], site: [], skipped: 0, running: false, stop: false, siteShown: 30, find: null };
+const quick = { mail: [], site: [], left: [], skipped: 0, running: false, stop: false, siteShown: 30, find: null };
 // Emails found on companies' own websites (/api/contacts), kept in this browser: a company with
 // an email for 30 days, one without for 3, so Find emails doesn't ask about it again each time.
-const FOUND_KEY = 'jc_found_emails';
+const FOUND_KEY = 'jc_found_emails_v2';
 const companyKey = (c) => String(c || '').toLowerCase().replace(/\s+/g, ' ').trim();
 let foundEmails = store.get(FOUND_KEY, {});
 function foundFor(job) {
@@ -3044,7 +3049,57 @@ const mailsLeftToday = () => { const c = store.get('jc_mail_count', {}); return 
 const canSend = () => sendMode() !== 'manual';
 // Addresses a post lists for other things (disability accommodations, payroll, privacy…).
 const NOT_FOR_APPLYING = /accommodat|disabilit|benefit|payroll|billing|invoice|privacy|legal|security|abuse|unsubscribe|no-?reply/i;
-const emailedAddrs = () => new Set(applications.flatMap((a) => [a.email, ...(a.emails || []).map((m) => m.to)]).filter(Boolean).map((e) => e.toLowerCase()));
+/* Sent log: the same application is never sent twice. Every email sent from this browser is written
+   here as well as to the tracker, so a deleted tracker entry, a cleared list or a second open tab
+   can't make the same address, job or company get another email. It goes into Tracker → Export
+   JSON, so your other devices know about it too. */
+const SENT_KEY = 'jc_sent_log', SAME_CO_DAYS = 14, SENT_MAX = 5000;
+let sentLog = null;
+// "Senior QA Engineer II" and "QA engineer" are the same role for this purpose.
+const roleKey = (r) => String(r || '').toLowerCase().replace(/\((?:remote|hybrid|on-?site|[^)]{0,30})\)/g, ' ')
+  .replace(/\b(?:senior|sr|junior|jr|lead|principal|staff|mid|level|i{1,3}|iv|v|\d+|remote|hybrid|f\/?t|p\/?t|full[\s-]?time|part[\s-]?time|contract)\b/g, ' ')
+  .replace(/[^a-z0-9]+/g, ' ').trim();
+function sentLoad() {
+  if (sentLog) return sentLog;
+  let l = store.get(SENT_KEY, null);
+  if (!Array.isArray(l)) { // first time: everything the tracker already knows about
+    l = applications.flatMap((a) => (a.emails || []).map((m) => ({ to: String(m.to || '').toLowerCase(), co: companyKey(a.company), company: a.company, role: a.role, rk: roleKey(a.role), link: a.link || '', date: m.date || a.date, at: Date.parse(m.date || a.date) || 0, via: m.via || '' })));
+    store.set(SENT_KEY, l);
+  }
+  return (sentLog = l);
+}
+const sentEntry = (to, { company, role, link }, via) => ({ to: String(to || '').toLowerCase(), co: companyKey(company), company: String(company || '').slice(0, 120), role: String(role || '').slice(0, 160), rk: roleKey(role), link: link || '', date: today(), at: Date.now(), via: String(via || '').slice(0, 60), from: String(sendFrom() || '').slice(0, 120) });
+function sentAdd(e) {
+  sentLog = null; sentLoad(); // read fresh: another tab may have added to it
+  if (!e.to || sentLog.some((x) => x.to === e.to && x.co === e.co && x.rk === e.rk && x.date === e.date)) return;
+  sentLog.push(e);
+  if (sentLog.length > SENT_MAX) sentLog = sentLog.slice(-SENT_MAX);
+  store.set(SENT_KEY, sentLog);
+}
+const niceDate = (d) => { const t = Date.parse(String(d || '').slice(0, 10) + 'T00:00:00'); return Number.isFinite(t) ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : String(d || ''); };
+// Why this job must not be emailed (again) — '' when it may be. Checks the address, the job
+// link, the same role at the same company, and one application per company every 14 days.
+function dupReason(job, to, used = null, coUsed = null, { fresh = false, tracker = true } = {}) {
+  if (fresh) sentLog = null;
+  const log = [...sentLoad()].reverse();
+  const addr = String(to || '').toLowerCase(), co = companyKey(job.company), rk = roleKey(job.title || job.role), link = safeUrl(job.url || job.link) || '';
+  const byAddr = addr && log.find((x) => x.to === addr);
+  if (byAddr) return `you emailed ${addr} on ${niceDate(byAddr.date)}`;
+  const byLink = link && log.find((x) => x.link && x.link === link);
+  if (byLink) return `you applied to this job on ${niceDate(byLink.date)}`;
+  const byRole = co && rk && log.find((x) => x.co === co && x.rk === rk);
+  if (byRole) return `you applied for ${byRole.role} at ${byRole.company} on ${niceDate(byRole.date)}`;
+  if (addr && used?.has(addr)) return 'that address is already in this list';
+  if (co && coUsed?.has(co)) return 'another job at this company is already in this list (one application per company)';
+  const recent = co && log.find((x) => x.co === co && Date.now() - (x.at || 0) < SAME_CO_DAYS * 864e5);
+  if (recent) return `you emailed ${recent.company} on ${niceDate(recent.date)} (${recent.role}) — one application per company every ${SAME_CO_DAYS} days`;
+  if (tracker && tracked(job)) return 'already in your tracker';
+  return '';
+}
+const emailedAddrs = () => new Set([...sentLoad().map((x) => x.to), ...applications.flatMap((a) => [a.email, ...(a.emails || []).map((m) => m.to)]).filter(Boolean).map((e) => e.toLowerCase())]);
+// Only one tab sends at a time.
+const QUICK_LOCK = 'jc_quick_lock';
+const quickLockedElsewhere = () => { const at = store.get(QUICK_LOCK, 0); return !quick.running && at && Date.now() - at < 20000; };
 const jobHave = (job) => analyseJd(`${(job.skills || []).join(' ')} ${job.summary || ''} ${(job.tags || []).join(' ')}`).have;
 function jobMail(job) {
   const full = buildMessage('email', job.company || 'your company', job.title, jobHave(job), '');
@@ -3068,17 +3123,18 @@ function openQuick(list) {
   if (!quick.running) {
     quick.from = fromPaste ? 'paste' : 'live';
     const shown = fromPaste ? list : filteredJobs();
-    const used = emailedAddrs();
-    quick.mail = []; quick.site = []; quick.skipped = 0; quick.siteShown = 30;
+    const used = emailedAddrs(), coUsed = new Set();
+    quick.mail = []; quick.site = []; quick.left = []; quick.skipped = 0; quick.siteShown = 30;
     if (!quick.find?.running) quick.find = null;
+    sentLog = null; // read fresh
     for (const j of shown) {
-      if (tracked(j)) { quick.skipped++; continue; }
       const listed = (j.contacts || []).map((e) => String(e).toLowerCase()).find((e) => EMAIL_OK.test(e) && !NOT_CONTACT.test(e) && !NOT_FOR_APPLYING.test(e.split('@')[0]));
-      if (listed && used.has(listed)) { quick.skipped++; continue; }
-      if (listed) { used.add(listed); quick.mail.push({ job: j, to: listed, state: 'ready' }); continue; }
-      const f = !listed && foundFor(j);
-      const to = f && applyAddr(f.emails, used);
-      if (to) { used.add(to); quick.mail.push({ job: j, to, state: 'ready', found: { domain: f.domain, kind: f.kind } }); } else if (safeUrl(j.url)) quick.site.push({ job: j, state: 'ready' });
+      const f = listed ? null : foundFor(j);
+      const to = listed || (f && applyAddr(f.emails, used)) || '';
+      const why = dupReason(j, to, used, to ? coUsed : null);
+      if (why) { quick.skipped++; quick.left.push({ job: j, to, why }); continue; }
+      if (to) { used.add(to); coUsed.add(companyKey(j.company)); quick.mail.push({ job: j, to, state: 'ready', ...(f ? { found: { domain: f.domain, kind: f.kind } } : {}) }); }
+      else if (safeUrl(j.url)) quick.site.push({ job: j, state: 'ready' });
     }
   }
   renderQuick();
@@ -3126,12 +3182,13 @@ function siteRow(s, i) {
 }
 function renderQuick() {
   const n = quick.mail.length + quick.site.length;
-  $('#qSub').textContent = `${n} job${n === 1 ? '' : 's'} from ${quick.from === 'paste' ? 'the posts you pasted' : 'the list shown'}${quick.skipped ? ` · ${quick.skipped} left out (already in your tracker, or that address was already emailed)` : ''}`;
+  $('#qSub').textContent = `${n} job${n === 1 ? '' : 's'} from ${quick.from === 'paste' ? 'the posts you pasted' : 'the list shown'}${quick.skipped ? ` · ${quick.skipped} left out so nothing is applied to twice` : ''}`;
+  const leftSec = quick.left.length ? `<details class="qa-sec"><summary class="muted" style="cursor:pointer;font-size:12.5px;">${quick.left.length} left out — already applied, emailed, or the same company within ${SAME_CO_DAYS} days</summary><ul class="qa-list">${quick.left.slice(0, 80).map((l) => `<li class="qa-row off"><span class="qa-t" title="${esc(l.job.title)}">${esc(l.job.title)}</span><span class="qa-st">left out</span><span class="qa-sub">${esc(l.job.company)}${l.to ? ` · ${esc(l.to)}` : ''} — ${esc(l.why)}</span></li>`).join('')}${quick.left.length > 80 ? `<li class="qa-row off"><span class="qa-sub">…and ${quick.left.length - 80} more</span></li>` : ''}</ul></details>` : '';
   const who = `<div class="dlg-row" style="justify-content:space-between;font-size:12.5px;">
     <span>Applying as <b>${esc(prof.name)}</b> · ${esc(prof.email)}${prof.phone ? ` · ${esc(prof.phone)}` : ''} · ${cv ? `CV: <b>${esc(cv.name)}</b>` : '<span class="error">no CV yet</span>'}</span>
     <span class="dlg-row"><button class="btn small" type="button" data-q="details">Edit details</button><button class="btn small" type="button" data-q="cv">${cv ? 'Change CV' : 'Upload CV'}</button></span></div>`;
   if (!n) {
-    $('#qBody').innerHTML = `${who}<div class="empty panel"><p>Nothing left to apply to in this list${quick.skipped ? ': every job shown is already in your tracker or was emailed' : ''}. ${quick.from === 'paste' ? 'Paste newer posts to find more.' : 'Change the field or filters to see other jobs.'}</p></div>`;
+    $('#qBody').innerHTML = `${who}<div class="empty panel"><p>Nothing left to apply to in this list${quick.skipped ? ': every job shown was already applied to or emailed' : ''}. ${quick.from === 'paste' ? 'Paste newer posts to find more.' : 'Change the field or filters to see other jobs.'}</p></div>${leftSec}`;
     return;
   }
   const first = quick.mail.find((m) => m.state === 'ready') || quick.mail[0];
@@ -3151,7 +3208,7 @@ function renderQuick() {
     <div class="dlg-row"><button class="btn small" type="button" data-q="copyme">Copy my details</button></div>
     <ul class="qa-list">${quick.site.slice(0, quick.siteShown).map(siteRow).join('')}</ul>
     ${quick.site.length > quick.siteShown ? `<button class="btn small" type="button" data-q="more">Show more (${quick.site.length - quick.siteShown} left)</button>` : ''}</section>` : '';
-  $('#qBody').innerHTML = who + mailSec + siteSec;
+  $('#qBody').innerHTML = who + mailSec + siteSec + leftSec;
 }
 function quickRow(kind, i) {
   const el = $(`#qBody [data-row="${kind}${i}"]`);
@@ -3167,9 +3224,9 @@ async function quickPause(ms) {
 // "Find emails": for jobs that only take applications on a site, ask /api/contacts whether the
 // company publishes a hiring email on its own website; those jobs move up to the email list.
 const NOT_A_CO = /^(?:company not listed|confidential|anonymous|undisclosed|private)/i;
-const FIND_BATCH = 40; // companies per click: each one means reading a few pages of its website
+const FIND_BATCH = 60; // companies per click: each one means reading a few pages of its website
 const findable = () => [...new Map(quick.site.filter((s) => s.state === 'ready' && s.job.company && !NOT_A_CO.test(s.job.company) && !foundFor(s.job))
-  .map((s) => [companyKey(s.job.company), s.job.company])).values()];
+  .map((s) => [companyKey(s.job.company), s.job])).values()];
 function findHead() {
   const f = quick.find, left = findable().length;
   if (f?.running) return `<div class="dlg-row"><span class="muted" style="font-size:12.5px;">Looking on company websites… ${f.done} of ${f.total} checked · ${f.hits} with an email</span><button class="btn small" type="button" data-q="findstop"${f.stop ? ' disabled' : ''}>${f.stop ? 'Stopping…' : 'Stop'}</button></div>`;
@@ -3188,7 +3245,7 @@ function moveFound(name) {
   quick.site = quick.site.filter((s) => {
     if (s.state !== 'ready' || companyKey(s.job.company) !== key) return true;
     const to = applyAddr(f.emails, used);
-    if (!to) return true;
+    if (!to || dupReason(s.job, to, used)) return true;
     used.add(to); moved++;
     quick.mail.push({ job: s.job, to, state: 'ready', found: { domain: f.domain, kind: f.kind } });
     return false;
@@ -3204,8 +3261,8 @@ async function findCompanyEmails() {
   let next = 0;
   const worker = async () => {
     while (next < names.length && !f.stop && $('#quickDlg').open) {
-      const name = names[next++];
-      const r = await lookupCompany(name);
+      const job = names[next++], name = job.company;
+      const r = await lookupCompany(name, job);
       f.done++;
       if (r?.emails?.length && moveFound(name)) { f.hits++; renderQuick(); continue; }
       findRefresh();
@@ -3219,10 +3276,13 @@ async function findCompanyEmails() {
 
 // Asks /api/contacts for the hiring email a company publishes on its own website, and keeps the
 // answer in this browser (30 days with an email, 3 without).
-async function lookupCompany(name) {
+async function lookupCompany(name, job = null) {
   let r = null;
+  const q = new URLSearchParams({ company: name });
+  if (job && safeUrl(job.url)) q.set('url', safeUrl(job.url));
+  if (job?.location) q.set('location', String(job.location).slice(0, 120));
   try {
-    const res = await fetch(`/api/contacts?company=${encodeURIComponent(name)}`, { headers: { Accept: 'application/json' } });
+    const res = await fetch(`/api/contacts?${q}`, { headers: { Accept: 'application/json' } });
     r = res.ok ? await res.json() : null;
   } catch { r = null; }
   if (r) {
@@ -3238,7 +3298,7 @@ async function lookupCompany(name) {
 // the background, two companies at a time, up to 60 per round with a 2-minute rest between rounds.
 // New jobs from the live updates join the next round. Only for people who have set their field or
 // details, so a passing visitor's browser doesn't look up hundreds of companies.
-const AUTO_FIND_KEY = 'jc_auto_find', AUTO_BATCH = 60, AUTO_REST = 120e3;
+const AUTO_FIND_KEY = 'jc_auto_find', AUTO_BATCH = 80, AUTO_REST = 90e3;
 const autoFind = { running: false, stop: false, checked: 0, found: 0, total: 0, tried: new Set(), timer: null, nextAt: 0, restUntil: 0 };
 const autoFindOn = () => store.get(AUTO_FIND_KEY, true) !== false;
 const autoFindReady = () => live.loaded && (!!prof.field || profileReady());
@@ -3247,9 +3307,9 @@ const inMyField = (j) => jobCat(j) === myField() || myMatch(j).length >= 2;
 function autoFindNames() {
   const seen = new Set(), out = [];
   const list = live.jobs.filter((j) => !j.contacts?.length && j.company && !NOT_A_CO.test(j.company) && !hiddenJobs.has(j.id)
-    && !autoFind.tried.has(companyKey(j.company)) && !foundFor(j) && inMyField(j))
-    .sort((a, b) => (b.openToPK - a.openToPK) || (b.posted || 0) - (a.posted || 0));
-  for (const j of list) { const k = companyKey(j.company); if (!seen.has(k)) { seen.add(k); out.push(j.company); } }
+    && !autoFind.tried.has(companyKey(j.company)) && !foundFor(j))
+    .sort((a, b) => (inMyField(b) - inMyField(a)) || (b.openToPK - a.openToPK) || (b.posted || 0) - (a.posted || 0));
+  for (const j of list) { const k = companyKey(j.company); if (!seen.has(k)) { seen.add(k); out.push(j); } }
   return out;
 }
 function scheduleAutoFind(ms = 2500) {
@@ -3270,9 +3330,9 @@ async function runAutoFind() {
   let next = 0;
   const worker = async () => {
     while (next < names.length && !autoFind.stop && autoFindOn()) {
-      const name = names[next++];
+      const job = names[next++], name = job.company;
       autoFind.tried.add(companyKey(name)); // a company whose lookup failed isn't asked again this visit
-      const r = await lookupCompany(name);
+      const r = await lookupCompany(name, job);
       autoFind.checked++;
       if (r?.emails?.length) { autoFind.found++; showFoundEmail(name); }
       renderAutoFind();
@@ -3335,6 +3395,7 @@ $('#ljFind').addEventListener('click', (e) => {
 
 async function sendQuickMail() {
   if (quick.running || !canSend()) return;
+  if (quickLockedElsewhere()) { toast('Quick apply is already sending in another tab or window — let it finish first.'); return; }
   const queue = quick.mail.map((m, i) => [m, i]).filter(([m]) => m.state === 'ready').slice(0, mailsLeftToday());
   if (!queue.length) return;
   // Google's window (first time, or after an hour) opens from this click, before anything waits.
@@ -3344,10 +3405,15 @@ async function sendQuickMail() {
   try { token = tokenP ? await tokenP : null; } catch (err) {
     quick.running = false; quickHead(); toast(err.message); return;
   }
-  let sent = 0, failed = 0;
+  let sent = 0, failed = 0, dup = 0;
+  store.set(QUICK_LOCK, Date.now());
   for (let k = 0; k < queue.length; k++) {
     if (quick.stop || !$('#quickDlg').open) break;
     const [m, i] = queue[k];
+    store.set(QUICK_LOCK, Date.now());
+    // Checked again now, reading the sent log fresh: another tab or device may have sent it since.
+    const why = dupReason(m.job, m.to, null, null, { fresh: true, tracker: false });
+    if (why) { m.state = 'skipped'; m.error = why; dup++; quickRow('m', i); continue; }
     m.state = 'sending'; m.error = ''; quickRow('m', i);
     const msg = jobMail(m.job);
     try {
@@ -3355,6 +3421,7 @@ async function sendQuickMail() {
       m.state = 'sent'; sent++;
       logEmailed({ company: m.job.company || 'Unknown company', role: m.job.title, link: safeUrl(m.job.url), skills: m.job.skills || [], source: quickSource(m) }, m.to, via);
     } catch (err) {
+      if (err.dup) { m.state = 'skipped'; m.error = err.message; dup++; quickRow('m', i); continue; }
       m.state = 'failed'; m.error = err.message; failed++;
       // Signed out, daily limit, not set up or offline: the next ones would fail the same way.
       if (err.stop) quick.stop = true;
@@ -3362,10 +3429,11 @@ async function sendQuickMail() {
     quickRow('m', i);
     if (k < queue.length - 1) await quickPause(SEND_GAP_MS);
   }
+  store.set(QUICK_LOCK, 0);
   quick.running = false; quick.stop = false;
   quickHead();
   renderLive();
-  toast(`Quick apply: ${sent} email${sent === 1 ? '' : 's'} sent${failed ? `, ${failed} failed` : ''} — they’re in your tracker as Applied.`);
+  toast(`Quick apply: ${sent} email${sent === 1 ? '' : 's'} sent${failed ? `, ${failed} failed` : ''}${dup ? `, ${dup} skipped (already applied)` : ''} — they’re in your tracker as Applied.`);
 }
 
 function goToMessages(target) {

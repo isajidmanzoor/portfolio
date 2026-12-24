@@ -15,6 +15,8 @@ const TYPES = {
 // One personal email per job: a daily cap keeps the Gmail account clear of spam flags.
 const DAILY_LIMIT = 25;
 const sentToday = new Map();
+// Addresses emailed today: the same application is never sent twice, even from another tab or device.
+let sentTo = { day: '', set: new Set() };
 
 const configured = () => Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD && process.env.JOBCENTER_KEY);
 
@@ -65,6 +67,8 @@ export default async function handler(req, res) {
   const day = new Date().toISOString().slice(0, 10);
   const count = sentToday.get(day) || 0;
   if (count >= DAILY_LIMIT) return fail(res, 429, `Daily limit of ${DAILY_LIMIT} emails reached — try again tomorrow.`);
+  if (sentTo.day !== day) sentTo = { day, set: new Set() };
+  if (sentTo.set.has(to.toLowerCase()) && !b.again) return res.status(409).json({ ok: false, dup: true, error: `${to} was already emailed today.` });
 
   const me = process.env.GMAIL_USER;
   // The name shown as the sender comes from "Your details" in Job Center; the address is always GMAIL_USER.
@@ -76,6 +80,7 @@ export default async function handler(req, res) {
     });
     sentToday.clear();
     sentToday.set(day, count + 1);
+    sentTo.set.add(to.toLowerCase());
     return res.status(200).json({ ok: true, id: info.messageId || null });
   } catch (e) {
     const auth = e && (e.code === 'EAUTH' || e.responseCode === 535);

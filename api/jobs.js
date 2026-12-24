@@ -166,9 +166,12 @@ const HIRING = /(?:^|[._-])(?:hr|careers?|jobs?|recruit\w*|talent|hiring|apply|a
 
 export function findEmails(html) {
   const text = String(html || '')
-    .replace(/&#0*64;|&commat;/gi, '@')
-    .replace(/\s*[[(]\s*at\s*[\])]\s*/gi, '@')
-    .replace(/\s*[[(]\s*dot\s*[\])]\s*/gi, '.');
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&#0*64;|&#x0*40;|&commat;|%40|＠/gi, '@')
+    .replace(/&#0*46;|&#x0*2e;|&period;/gi, '.')
+    .replace(/\s*[[({<]\s*at\s*[\])}>]\s*/gi, '@')
+    .replace(/\s*[[({<]\s*dot\s*[\])}>]\s*/gi, '.')
+    .replace(/\b([a-z0-9][a-z0-9._-]{0,40})\s+at\s+([a-z0-9-]{2,63})((?:\s+dot\s+[a-z0-9-]{2,24}){1,3})\b/gi, (_, a, b, c) => `${a}@${b}${c.replace(/\s+dot\s+/gi, '.')}`);
   const found = [...new Set((text.match(EMAIL_RE) || []).map((e) => e.toLowerCase().replace(/\.+$/, '')))]
     .filter((e) => !NOT_CONTACT.test(e) && !BOARD.test(e));
   // Hiring inboxes (careers@, hr@, jobs@ …) first.
@@ -203,7 +206,7 @@ async function himalayas() {
       location: regions.length ? regions.join(', ') : 'Worldwide',
       remote: true, openToPK: isPk || !regions.length || regions.includes('Pakistan'),
       tags: [...(x.seniority || []), x.employmentType].filter(Boolean),
-      url: x.applicationLink, posted: toMs(x.pubDate),
+      url: x.applicationLink, pageUrl: x.guid, posted: toMs(x.pubDate),
       salary: money(x.minSalary, x.maxSalary, x.currency, x.salaryPeriod),
       text: `${x.excerpt || ''} ${(x.categories || []).join(' ')} ${strip(x.description).slice(0, 2500)}`,
       blurb: `${strip(x.excerpt)} ${strip(x.description).slice(0, 1500)}`,
@@ -496,6 +499,8 @@ function shortPlaces(loc) {
 export function rank(all) {
   const seen = new Map();
   for (let j of all) {
+    // "Apply: mailto:hr@acme.com" — the address is the contact; the job's page is the link.
+    if (/^mailto:/i.test(j.url || '')) { const addr = j.url.slice(7).split('?')[0].trim().toLowerCase(); j = { ...j, url: j.pageUrl || '', contacts: [...new Set([...(/^[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,24}$/i.test(addr) && !NOT_CONTACT.test(addr) ? [addr] : []), ...(j.contacts || [])])] }; }
     if (!j.url || !/^https?:\/\//i.test(j.url) || !String(j.title || '').trim()) continue;
     const key = `${String(j.title).toLowerCase().replace(/[^a-z0-9]+/g, '')}|${coKey(j.company)}`;
     const prev = seen.get(key);

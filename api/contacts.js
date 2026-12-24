@@ -1,16 +1,19 @@
-// GET /api/contacts?company=Acme%20Inc — the hiring email a company publishes on its own website.
-//
-// Most job posts send you to a form instead of giving an email. This looks the company up the
-// way a person would:
-//   1. company name → website, through Clearbit's free company lookup; only a result whose name
-//      (or domain) is the same as the company's counts, so a similar-sounding company is never used;
-//   2. reads the homepage and the careers / jobs / contact / about pages it links to, only where
-//      the site's robots.txt allows it;
-//   3. keeps addresses at the company's own domain that are hiring inboxes (careers@, hr@, jobs@…)
-//      or, when there are none, the general inbox (info@, contact@, hello@…).
+// GET /api/contacts?company=Acme%20Inc&url=<job link>&location=<job location>
+// The hiring email a company publishes, found the way a person would, anywhere in the world:
+//   1. the company's website: from the job link itself when it is on the company's own site; from
+//      the "company website" link on its hiring-system page (Greenhouse, Lever, Ashby, Workable …);
+//      from Clearbit's and Wikidata's company lookups (only a result whose name is the company's
+//      own, so a similar-sounding company is never used); or by trying name.com, name.pk, name.io …
+//      and the job's country (name.de, name.ae …), keeping one only if its homepage names the company;
+//   2. reads the homepage, the careers / jobs / join / contact / about / team pages it links to and
+//      the usual addresses of those pages, plus the job post itself — where robots.txt allows it;
+//   3. keeps addresses at the company's own domain that are hiring inboxes (careers@, hr@, jobs@ …),
+//      a recruiter's address the post says to send the CV to, or else the general inbox (info@ …).
+//      Hidden addresses are read too: mailto: links, "name [at] company [dot] com", HTML-encoded "@"
+//      and Cloudflare's email protection.
 // Addresses are never guessed: an address nobody published bounces and looks like spam.
 // Vercel's CDN keeps each answer for a day, so a company is looked up at most once a day.
-export const config = { maxDuration: 20 };
+export const config = { maxDuration: 25 };
 
 const UA = 'Mozilla/5.0 (compatible; SajidJobCenter/2.0; +https://sajidthebhatti.vercel.app/job-center/privacy.html)';
 const BOT = 'sajidjobcenter';
@@ -54,7 +57,74 @@ async function findDomain(company) {
 // "domain for sale" page, and its title names the company.
 const GENERIC = new Set(['careers', 'jobs', 'services', 'service', 'consulting', 'consultants', 'solutions', 'systems', 'technologies', 'technology', 'tech', 'digital', 'media', 'agency', 'global', 'international', 'pakistan', 'pk', 'hiring', 'recruitment']);
 const PARKED = /domain (?:name )?(?:is |may be )?for sale|buy this domain|this domain (?:is|has been) (?:parked|registered)|parked (?:free|domain)|sedoparking|hugedomains|afternic|dan\.com\/|domain parking|is available for purchase/i;
-const TLDS = ['com', 'pk', 'com.pk', 'io', 'ai', 'co', 'net'];
+const TLDS = ['com', 'pk', 'com.pk', 'io', 'ai', 'co', 'net', 'org', 'dev', 'tech', 'app'];
+// A job in Germany is more likely at name.de: the job's country adds its own endings first.
+const COUNTRY_TLD = [[/\b(?:germany|deutschland|berlin|munich|münchen|hamburg)\b/i, ['de']], [/\b(?:united kingdom|uk|england|london|manchester|scotland)\b/i, ['co.uk', 'uk']], [/\b(?:uae|united arab emirates|dubai|abu dhabi)\b/i, ['ae']],
+  [/\b(?:saudi|riyadh|jeddah|ksa)\b/i, ['sa', 'com.sa']], [/\b(?:india|bangalore|bengaluru|mumbai|delhi|hyderabad|pune|chennai)\b/i, ['in', 'co.in']], [/\b(?:canada|toronto|vancouver|montreal)\b/i, ['ca']], [/\b(?:australia|sydney|melbourne)\b/i, ['com.au', 'au']],
+  [/\b(?:netherlands|amsterdam)\b/i, ['nl']], [/\b(?:france|paris)\b/i, ['fr']], [/\b(?:spain|madrid|barcelona)\b/i, ['es']], [/\b(?:italy|milan|rome)\b/i, ['it']], [/\b(?:poland|warsaw|krakow)\b/i, ['pl']], [/\b(?:ukraine|kyiv|kiev)\b/i, ['ua', 'com.ua']],
+  [/\b(?:sweden|stockholm)\b/i, ['se']], [/\b(?:singapore)\b/i, ['sg', 'com.sg']], [/\b(?:malaysia|kuala lumpur)\b/i, ['my', 'com.my']], [/\b(?:philippines|manila)\b/i, ['ph', 'com.ph']], [/\b(?:nigeria|lagos)\b/i, ['ng', 'com.ng']], [/\b(?:kenya|nairobi)\b/i, ['co.ke']],
+  [/\b(?:egypt|cairo)\b/i, ['eg', 'com.eg']], [/\b(?:bangladesh|dhaka)\b/i, ['com.bd']], [/\b(?:sri lanka|colombo)\b/i, ['lk']], [/\b(?:turkey|türkiye|istanbul)\b/i, ['com.tr']], [/\b(?:ireland|dublin)\b/i, ['ie']], [/\b(?:brazil|brasil|são paulo|sao paulo)\b/i, ['com.br']], [/\b(?:south africa|cape town|johannesburg)\b/i, ['co.za']]];
+const tldsFor = (location) => { const extra = COUNTRY_TLD.filter(([re]) => re.test(String(location || ''))).flatMap(([, t]) => t); return [...new Set([...TLDS.slice(0, 3), ...extra, ...TLDS.slice(3)])]; };
+// Sites a job link can point to that are not the company's own.
+const NOT_COMPANY_HOST = /(?:^|\.)(?:linkedin|indeed|glassdoor|rozee|mustakbil|bayt|naukri|monster|ziprecruiter|simplyhired|jooble|himalayas|remotive|remoteok|jobicy|arbeitnow|weworkremotely|workingnomads|nodesk|dribbble|realworkfromanywhere|remotefirstjobs|wellfound|angel|ycombinator|news\.ycombinator|greenhouse|lever|ashbyhq|workable|breezy|bamboohr|smartrecruiters|recruitee|teamtailor|jobvite|applytojob|icims|myworkdayjobs|workday|successfactors|taleo|oraclecloud|personio|rippling|gem|dover|pinpointhq|homerun|freshteam|zoho|google|facebook|twitter|x|instagram|youtube|github|notion|medium|bit|t|lnkd|wa|t\.me|telegram|whatsapp|apple|microsoft|amazon|aws)\.(?:[a-z.]+)$/i;
+const ATS_HOST = /(?:^|\.)(?:greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|breezy\.hr|bamboohr\.com|smartrecruiters\.com|recruitee\.com|teamtailor\.com|jobvite\.com|applytojob\.com|icims\.com|myworkdayjobs\.com|personio\.(?:de|com)|rippling\.com|pinpointhq\.com|homerun\.co|freshteam\.com|zohorecruit\.com|wellfound\.com)$/i;
+const SOCIAL_HOST = /(?:^|\.)(?:linkedin|facebook|twitter|x|instagram|youtube|github|glassdoor|crunchbase|medium|tiktok|threads|t|bit|lnkd|google|apple|microsoft|wikipedia|notion|slack|discord|vimeo|behance|dribbble|producthunt|trustpilot|g2|capterra|angel|wellfound|ycombinator|indeed|greenhouse|lever|ashbyhq|workable|breezy|bamboohr|smartrecruiters|recruitee|teamtailor|jobvite|applytojob|icims|myworkdayjobs|personio|rippling|calendly|typeform|mailchimp|hubspot|cloudflare|googleapis|gstatic|w3|schema|creativecommons)\.(?:[a-z.]+)$/i;
+// "careers.acme.com" and "acme.co.uk" → the site's own name.
+const SECOND = new Set(['co', 'com', 'org', 'net', 'gov', 'ac', 'edu', 'ltd', 'plc', 'me']);
+export function siteOf(host) {
+  const h = String(host || '').toLowerCase().replace(/^www\./, '');
+  const parts = h.split('.');
+  if (parts.length <= 2) return h;
+  const n = parts.at(-1).length === 2 && SECOND.has(parts.at(-2)) ? 3 : 2;
+  return parts.slice(-n).join('.');
+}
+// "Zameen.com" or "Educative.io" as a company name is its web address.
+const nameAsDomain = (company) => { const m = String(company || '').trim().toLowerCase().match(/^([a-z0-9][a-z0-9-]{1,62}(?:\.[a-z0-9-]+)*\.(?:com|io|ai|co|pk|net|org|dev|app|tech|me|so|xyz|co\.uk|com\.pk))$/); return m ? m[1] : null; };
+// The company's own name in a hiring-system link: boards.greenhouse.io/acme, jobs.lever.co/acme, acme.breezy.hr …
+function atsSlug(url) {
+  let u; try { u = new URL(url); } catch { return null; }
+  const h = u.hostname.toLowerCase(), first = u.pathname.split('/').filter(Boolean)[0] || '';
+  let slug = null;
+  if (/(?:^|\.)(?:greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|smartrecruiters\.com|jobvite\.com|pinpointhq\.com|wellfound\.com)$/.test(h)) slug = first;
+  else if (/\.(?:breezy\.hr|bamboohr\.com|recruitee\.com|teamtailor\.com|applytojob\.com|myworkdayjobs\.com|personio\.(?:de|com)|homerun\.co|freshteam\.com|zohorecruit\.com|icims\.com)$/.test(h)) slug = h.split('.')[0];
+  slug = String(slug || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
+  return slug.length >= 3 && !/^(?:jobs?|careers?|apply|boards?|www|embed|api|job-boards)$/.test(slug) ? slug : null;
+}
+// The company's own website, when the job link is on it (not a job board, hiring system or social site).
+function domainFromJobUrl(url) {
+  try { const u = new URL(url); if (!/^https?:$/.test(u.protocol) || NOT_COMPANY_HOST.test(u.hostname) || ATS_HOST.test(u.hostname) || /^(?:\d+\.){3}\d+$/.test(u.hostname)) return null; return siteOf(u.hostname); } catch { return null; }
+}
+// A hiring-system page (Greenhouse, Lever …) usually links to the company's website.
+async function domainFromAts(url, company) {
+  let u; try { u = new URL(url); } catch { return null; }
+  if (!ATS_HOST.test(u.hostname)) return null;
+  const page = await getPage(url).catch(() => null);
+  if (!page) return null;
+  const want = squash(company), seen = new Map();
+  for (const m of page.html.matchAll(/href\s*=\s*["'](https?:\/\/[^"'\s>]+)/gi)) {
+    let l; try { l = new URL(m[1]); } catch { continue; }
+    const site = siteOf(l.hostname);
+    if (!site || ATS_HOST.test(l.hostname) || SOCIAL_HOST.test(l.hostname) || NOT_COMPANY_HOST.test(l.hostname) || /\.(?:png|jpe?g|gif|svg|webp|css|js|ico|pdf)$/i.test(l.pathname)) continue;
+    seen.set(site, (seen.get(site) || 0) + (site.split('.')[0].replace(/[^a-z0-9]/g, '') === want || want.includes(site.split('.')[0]) ? 100 : 1));
+  }
+  const best = [...seen.entries()].sort((a, b) => b[1] - a[1])[0];
+  return best ? best[0] : null;
+}
+// Wikidata knows the official website of most companies of any size, worldwide.
+async function wikidataDomain(company) {
+  const want = squash(company);
+  if (want.length < 3) return null;
+  const r = await fetch(`https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(company)}&language=en&type=item&limit=5&format=json&origin=*`,
+    { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(PAGE_MS) });
+  if (!r.ok) return null;
+  const hits = ((await r.json()).search || []).filter((e) => squash(e.label) === want || (e.aliases || []).some((a) => squash(a) === want));
+  for (const e of hits.slice(0, 2)) {
+    const c = await fetch(`https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=${e.id}&property=P856&format=json&origin=*`, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(PAGE_MS) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    const site = c?.claims?.P856?.[0]?.mainsnak?.datavalue?.value;
+    if (site) { try { return siteOf(new URL(site).hostname); } catch {} }
+  }
+  return null;
+}
 function namesCompany(html, company) {
   const h = String(html || '');
   const bits = [h.match(/<title[^>]*>([\s\S]{0,300}?)<\/title>/i)?.[1], h.match(/property=["']og:site_name["'][^>]*content=["']([^"']{0,200})/i)?.[1],
@@ -63,15 +133,15 @@ function namesCompany(html, company) {
   const core = w.filter((x) => !GENERIC.has(x)).join('');
   return !!hay && (hay.includes(w.join('')) || (core.length >= 4 && hay.includes(core)));
 }
-async function guessDomain(company) {
-  const w = words(company);
+async function guessDomain(company, location, extra = []) {
+  const w = words(String(company).replace(/\.(?:com|io|ai|co|pk|net|org|dev|app|tech)$/i, ''));
   const core = w.filter((x) => !GENERIC.has(x)).join('');
-  const bases = [...new Set([w.join(''), core])].filter((b) => b.length >= 4 && b.length <= 40);
+  const bases = [...new Set([w.join(''), core, w.join('-'), ...extra])].filter((b) => b.length >= 4 && b.length <= 40);
   if (!bases.length) return null;
   const { lookup: dnsLookup } = await import('node:dns/promises');
-  const cands = bases.flatMap((b) => TLDS.map((t) => `${b}.${t}`));
+  const cands = bases.flatMap((b) => tldsFor(location).map((t) => `${b}.${t}`));
   const live = (await Promise.all(cands.map((d) => Promise.race([dnsLookup(d).then(() => d), new Promise((r) => setTimeout(() => r(null), 2500))]).catch(() => null))))
-    .filter(Boolean).slice(0, 4);
+    .filter(Boolean).slice(0, 5);
   const sites = await Promise.all(live.map((d) => readSite(d).catch(() => null)));
   const ok = sites.find((s) => s?.home && !PARKED.test(s.home.html) && namesCompany(s.home.html, company));
   return ok || null;
@@ -125,13 +195,33 @@ async function getPage(url) {
 
 // Emails printed in the page, in mailto: links, or hidden by Cloudflare's email protection.
 export function pageEmails(html) {
-  const text = String(html || '')
+  const text = decodeText(html);
+  return [...new Set((text.match(EMAIL_RE) || []).map((e) => e.toLowerCase().replace(/\.+$/, '')))];
+}
+export function decodeText(html) {
+  return String(html || '')
     .replace(/data-cfemail="([0-9a-f]+)"/gi, (_, hex) => ` ${cfDecode(hex)} `)
     .replace(/\/cdn-cgi\/l\/email-protection#([0-9a-f]+)/gi, (_, hex) => ` ${cfDecode(hex)} `)
-    .replace(/&#0*64;|&commat;|%40/gi, '@')
-    .replace(/\s*[[(]\s*at\s*[\])]\s*/gi, '@')
-    .replace(/\s*[[(]\s*dot\s*[\])]\s*/gi, '.');
-  return [...new Set((text.match(EMAIL_RE) || []).map((e) => e.toLowerCase().replace(/\.+$/, '')))];
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&#0*64;|&#x0*40;|&commat;|%40|＠/gi, '@')
+    .replace(/&#0*46;|&#x0*2e;|&period;/gi, '.')
+    .replace(/\s*[[({<]\s*at\s*[\])}>]\s*/gi, '@')
+    .replace(/\s*[[({<]\s*dot\s*[\])}>]\s*/gi, '.')
+    // "careers at acme dot com" written out in words
+    .replace(/\b([a-z0-9][a-z0-9._-]{0,40})\s+at\s+([a-z0-9-]{2,63})((?:\s+dot\s+[a-z0-9-]{2,24}){1,3})\b/gi, (_, a, b, c) => `${a}@${b}${c.replace(/\s+dot\s+/gi, '.')}`)
+    .replace(/\s+/g, ' ');
+}
+// An address the page says to send the CV to, even at Gmail or another domain.
+const APPLY_NEAR = /\b(?:cv|cvs|resume|résumé|resumes|apply|applications?|applicants?|candidates?|hiring|careers?|jobs?|recruit\w*|vacanc\w*|talent|interested|join\s+(?:us|our))\b/i;
+export function applyEmails(html) {
+  const text = decodeText(html);
+  const out = new Set();
+  for (const m of text.matchAll(EMAIL_RE)) {
+    const e = m[0].toLowerCase().replace(/\.+$/, '');
+    const around = text.slice(Math.max(0, m.index - 160), m.index + e.length + 60);
+    if (APPLY_NEAR.test(around) || HIRING.test(e.split('@')[0])) out.add(e);
+  }
+  return [...out].filter(usable);
 }
 function cfDecode(hex) {
   const key = parseInt(hex.slice(0, 2), 16);
@@ -140,6 +230,8 @@ function cfDecode(hex) {
   return out;
 }
 
+// The usual addresses of hiring and contact pages, tried as well as the links found.
+const COMMON_PATHS = ['/careers', '/career', '/jobs', '/join-us', '/joinus', '/join', '/work-with-us', '/vacancies', '/hiring', '/contact', '/contact-us', '/contactus', '/about', '/about-us', '/team'];
 // Same-site links that look like careers / contact / about pages, best first.
 function pageLinks(html, base, domain) {
   const seen = new Set(), out = [];
@@ -158,33 +250,71 @@ function pageLinks(html, base, domain) {
   return out.sort((a, b) => a.rank - b.rank).map((x) => x.href);
 }
 
-export async function lookup(company) {
+const NOT_FOR_APPLYING = /accommodat|disabilit|benefit|payroll|billing|invoice|privacy|legal|security|abuse|unsubscribe|no-?reply|noreply|support|sales|marketing|press|media|investor|webmaster|postmaster|hostmaster|admin@|dmca|complaint/i;
+const BOARD_MAIL = /@(?:[a-z0-9-]+\.)?(?:himalayas\.app|remotive\.com|remoteok\.com|jobicy\.com|arbeitnow\.com|weworkremotely\.com|workingnomads\.com|nodesk\.co|jooble\.org|linkedin\.com|indeed\.com|glassdoor\.com|greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|smartrecruiters\.com|bamboohr\.com|breezy\.hr|sentry\.io|wixpress\.com|squarespace\.com|wordpress\.com|example\.com)$/i;
+const NOT_CONTACT = /^(?:no-?reply|donotreply|do-not-reply|privacy|gdpr|dpo|abuse|security|legal|unsubscribe|press|media|example|test|user|name|email|you|your\.?name|first\.?last|firstname\.lastname|someone|john\.?doe|jane\.?doe)@|@(?:example|test|domain|email|sentry|yourcompany|company|mail)\.|\.(?:png|jpe?g|gif|svg|webp|js|css)$/i;
+const EMAIL_ONE = /^[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,24}$/i; // EMAIL_RE is global: .test() on it would keep state
+const hostOf = (u) => { try { return new URL(u).hostname; } catch { return ''; } };
+const usable = (e) => EMAIL_ONE.test(e) && !NOT_CONTACT.test(e) && !BOARD_MAIL.test(e) && !NOT_FOR_APPLYING.test(e.split('@')[0]) && e.length <= 80;
+
+// Where the company's website is. Several ways, cheapest and surest first.
+async function findSite(name, url, location) {
+  const direct = domainFromJobUrl(url) || nameAsDomain(name);
+  if (direct) { const site = await readSite(direct).catch(() => null); if (site?.home && !PARKED.test(site.home.html)) return { site, how: domainFromJobUrl(url) ? 'the job link' : 'its name' }; }
+  const [ats, cb, wd] = await Promise.all([
+    domainFromAts(url, name).catch(() => null),
+    findDomain(name).catch(() => ({ domain: null })),
+    wikidataDomain(name).catch(() => null),
+  ]);
+  const tried = new Set();
+  for (const [d, how] of [[ats, 'its hiring-system page'], [cb.domain, 'company lookup'], [wd, 'Wikidata']]) {
+    if (!d || tried.has(d)) continue;
+    tried.add(d);
+    const site = await readSite(d).catch(() => null);
+    if (!site?.home || PARKED.test(site.home.html)) continue;
+    // A website from the hiring-system page must name the company; the lookups already matched the name.
+    if (how === 'its hiring-system page' && !namesCompany(site.home.html, name) && !squash(name).includes(d.split('.')[0].replace(/[^a-z0-9]/g, ''))) continue;
+    return { site, how };
+  }
+  const slug = atsSlug(url);
+  const guessed = await guessDomain(name, location, slug ? [slug] : []);
+  if (guessed) return { site: guessed, how: 'its web address' };
+  return cb.ambiguous ? { ambiguous: cb.ambiguous } : {};
+}
+
+export async function lookup(company, url = '', location = '') {
   const name = String(company || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   if (!name || NOT_A_COMPANY.test(name)) return { company: name, domain: null, emails: [], kind: null, reason: 'no company name' };
-  const found = await findDomain(name).catch(() => ({ domain: null }));
-  if (found.ambiguous) return { company: name, domain: null, emails: [], kind: null, reason: `several companies are called this (${found.ambiguous.join(', ')})` };
-  const site = found.domain ? await readSite(found.domain) : await guessDomain(name);
-  if (!site) return { company: name, domain: null, emails: [], kind: null, reason: 'website not found' };
+  const jobUrl = /^https?:\/\//i.test(String(url || '')) ? String(url).slice(0, 500) : '';
+  // The job post itself may say where to send the CV (read in parallel with the website search).
+  const postP = jobUrl && !/(?:^|\.)(?:linkedin|indeed|glassdoor|facebook|instagram|x|twitter)\.com$/i.test(hostOf(jobUrl)) ? getPage(jobUrl).catch(() => null) : Promise.resolve(null);
+  const found = await findSite(name, jobUrl, location);
+  const post = await postP;
+  const fromPost = post ? applyEmails(post.html).filter(usable) : [];
+  if (found.ambiguous && !fromPost.length) return { company: name, domain: null, emails: [], kind: null, reason: `several companies are called this (${found.ambiguous.join(', ')})` };
+  const site = found.site;
+  if (!site) return fromPost.length ? { company: name, domain: null, emails: fromPost.slice(0, 3), kind: 'post', checked: [post.url] } : { company: name, domain: null, emails: [], kind: null, reason: 'website not found' };
   const { domain, origin, allowed, home } = site;
   if (home && PARKED.test(home.html)) return { company: name, domain, emails: [], kind: null, reason: 'that website is a parked domain' };
 
   const pages = home ? [home] : [];
-  let next = home ? pageLinks(home.html, home.url, domain) : [];
-  if (next.length < 2) next.push(`${origin}/careers`, `${origin}/contact`);
-  next = [...new Set(next)].filter(allowed).slice(0, 4);
+  const linked = home ? pageLinks(home.html, home.url, domain) : [];
+  const next = [...new Set([...linked.slice(0, 6), ...COMMON_PATHS.map((x) => origin + x)])].filter((u) => allowed(u) && !pages.some((p) => p.url === u)).slice(0, 12);
   pages.push(...(await Promise.all(next.map((u) => getPage(u).catch(() => null)))).filter(Boolean));
-  if (!pages.length) return { company: name, domain, emails: [], kind: null, reason: site.homeOk ? 'website did not answer' : 'site asks robots not to read it' };
+  if (!pages.length && !fromPost.length) return { company: name, domain, emails: [], kind: null, reason: site.homeOk ? 'website did not answer' : 'site asks robots not to read it' };
 
-  // The company's own addresses; a free-mail address (Gmail …) only when it is clearly a hiring inbox.
-  const FREE = /@(?:gmail|googlemail|yahoo|outlook|hotmail|live|icloud|proton(?:mail)?)\.[a-z.]+$/;
-  const own = (e) => { const h = e.split('@')[1]; return h === domain || h.endsWith('.' + domain) || (FREE.test(e) && HIRING.test(e.split('@')[0])); };
-  const all = [...new Set(pages.flatMap((p) => pageEmails(p.html)))].filter(own);
-  const hiring = all.filter((e) => HIRING.test(e.split('@')[0]));
-  const general = all.filter((e) => GENERAL.test(e.split('@')[0]));
-  const emails = (hiring.length ? hiring : general).slice(0, 3);
+  // The company's own addresses; one elsewhere (Gmail …) only when the page says to send the CV there.
+  const want = squash(name), label = domain.split('.')[0].replace(/[^a-z0-9]/g, '');
+  const own = (e) => { const h = e.split('@')[1], l = h.split('.')[0].replace(/[^a-z0-9]/g, ''); return h === domain || h.endsWith('.' + domain) || (l.length >= 5 && (want.includes(l) || label.includes(l))); };
+  const all = [...new Set(pages.flatMap((p) => pageEmails(p.html)))].filter(usable);
+  const ownAll = all.filter(own);
+  const hiring = ownAll.filter((e) => HIRING.test(e.split('@')[0]));
+  const general = ownAll.filter((e) => GENERAL.test(e.split('@')[0]));
+  const said = [...new Set([...fromPost, ...pages.flatMap((p) => applyEmails(p.html))])].filter((e) => usable(e) && !hiring.includes(e) && !general.includes(e));
+  const emails = [...new Set([...hiring, ...said, ...general])].slice(0, 3);
   return {
-    company: name, domain, emails, kind: hiring.length ? 'hiring' : general.length ? 'general' : null,
-    checked: pages.map((p) => p.url).slice(0, 5),
+    company: name, domain, emails, kind: hiring.length ? 'hiring' : said.length ? 'post' : general.length ? 'general' : null,
+    found: found.how, checked: [...(post ? [post.url] : []), ...pages.map((p) => p.url)].slice(0, 8),
     ...(emails.length ? {} : { reason: 'no hiring email on the website' }),
   };
 }
@@ -197,7 +327,7 @@ export default async function handler(req, res) {
   const company = String(q.company || '');
   if (!company.trim()) return res.status(400).json({ error: 'company is required' });
   try {
-    const out = await lookup(company);
+    const out = await lookup(company, String(q.url || ''), String(q.location || ''));
     res.setHeader('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800');
     return res.status(200).json(out);
   } catch (err) {
