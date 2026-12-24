@@ -298,6 +298,10 @@ details[open] > .profile-sum::after{content:'Close ▴';}
 .lj-mine{font-size:12.5px;color:var(--text-dim);margin:-14px 0 14px;}
 .lj-mine:empty{display:none;}
 .lj-why .mine{color:var(--accent);}
+.g-steps{margin-top:8px;font-size:12.5px;color:var(--text-dim);}
+.g-steps summary{cursor:pointer;color:var(--accent);}
+.g-steps ol{margin:6px 0 4px 18px;display:flex;flex-direction:column;gap:3px;}
+.g-steps a{color:var(--accent);}
 #quickDlg{width:min(720px,calc(100vw - 24px));}
 .qa-sec{border:1px solid var(--border);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;background:var(--panel-alt);}
 .qa-sec h3{font-size:14px;margin:0;font-family:var(--sans);}
@@ -1364,7 +1368,7 @@ function setupSteps() {
   ];
   if (mailCfg.checked && (gmail.clientId || mailCfg.configured)) {
     const on = gmail.clientId ? !!gmail.email : sendMode() === 'server';
-    steps.push({ id: 'gmail', done: on, title: gmail.clientId ? 'Connect your Gmail' : 'Turn on one-click sending', sub: on ? `Sending from ${sendFrom()}` : 'Then Quick apply sends every email for you, from your own Gmail', btn: gmail.clientId ? 'Connect Gmail' : 'Enter key' });
+    steps.push({ id: 'gmail', done: on, title: gmail.clientId ? 'Connect your Gmail' : 'Turn on one-click sending', sub: on ? `Sending from ${sendFrom()}` : gmail.clientId ? 'If Google says “hasn’t verified this app”: Advanced → Go to the site (unsafe) → tick “Send email” → Continue' : 'Then Quick apply sends every email for you', btn: gmail.clientId ? 'Connect Gmail' : 'Enter key' });
   }
   return steps;
 }
@@ -2015,6 +2019,15 @@ async function checkMail() {
 const mailKey = () => store.get(KEY_KEY, '');
 // Google's sign-in library is loaded ahead of time: its window is a pop-up, which browsers only
 // allow when it opens straight from a click.
+// Until Google finishes reviewing the app, its window first warns "Google hasn't verified this
+// app". These are the steps through it, shown wherever Connect Gmail is offered.
+const GOOGLE_HOST = location.host;
+const GOOGLE_STEPS_TEXT = `Google first shows “Google hasn’t verified this app”: click Advanced (small link, bottom left) → “Go to ${GOOGLE_HOST} (unsafe)” → tick “Send email on your behalf” → Continue.`;
+const googleStepsHtml = () => `<details class="g-steps"><summary>Google says “hasn’t verified this app”? Here’s how to continue</summary><ol>
+  <li>Click <b>Advanced</b> (small link at the bottom left).</li>
+  <li>Click <b>Go to ${esc(GOOGLE_HOST)} (unsafe)</b>.</li>
+  <li>Tick <b>Send email on your behalf</b> (or “Select all”), then <b>Continue</b>.</li>
+</ol><p>It’s shown because Google is still reviewing this new app. Job Center can only send emails you start here, never read your inbox, and you can remove it any time at <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener">myaccount.google.com/connections</a>.</p></details>`;
 function initGmail(clientId) {
   gmail.clientId = clientId;
   const ready = () => {
@@ -2023,7 +2036,7 @@ function initGmail(clientId) {
       scope: `openid email ${GMAIL_SEND}`,
       callback: (r) => {
         const w = tokenWait; tokenWait = null;
-        if (r.error) { w?.reject(new Error(r.error === 'access_denied' ? 'Sending was not allowed in the Google window.' : (r.error_description || r.error))); return; }
+        if (r.error) { w?.reject(new Error(r.error === 'access_denied' ? `Sending was not allowed in the Google window. ${GOOGLE_STEPS_TEXT}` : (r.error_description || r.error))); return; }
         if (!google.accounts.oauth2.hasGrantedAllScopes(r, GMAIL_SEND)) { w?.reject(new Error('Tick “Send email on your behalf” in the Google window — Job Center needs it to send your applications.')); return; }
         gmail.token = r.access_token;
         gmail.exp = Date.now() + (Number(r.expires_in) || 3600) * 1000 - 120e3;
@@ -2031,7 +2044,7 @@ function initGmail(clientId) {
       },
       error_callback: (e) => {
         const w = tokenWait; tokenWait = null;
-        w?.reject(new Error(e?.type === 'popup_closed' ? 'The Google window was closed before sending was allowed.'
+        w?.reject(new Error(e?.type === 'popup_closed' ? `The Google window was closed before sending was allowed. ${GOOGLE_STEPS_TEXT}`
           : e?.type === 'popup_failed_to_open' ? 'The browser blocked the Google window — allow pop-ups for this site, then try again.'
             : (e?.message || 'Google sign-in did not finish.')));
       },
@@ -2127,7 +2140,7 @@ function renderSendUi() {
   $('#keyRow').hidden = !mailCfg.configured || !!mailKey() || !!gmail.clientId;
   if (gmail.clientId && gmail.email) s.innerHTML = `✓ Sending from your Gmail: <b>${esc(gmail.email)}</b>, CV attached. Your password never reaches this site.`;
   else if (mode === 'server') s.innerHTML = `✓ One-click sending on — from <b>${esc(mailCfg.from)}</b>, CV attached. <button class="btn small" type="button" id="forgetKey">Forget key</button>`;
-  else if (gmail.clientId) s.textContent = 'Send applications from your own Gmail with one click: Google asks you once to allow it. Your password never reaches this site.';
+  else if (gmail.clientId) s.innerHTML = `Send applications from your own Gmail with one click: Google asks you once to allow it. Your password never reaches this site.${googleStepsHtml()}`;
   else if (mailCfg.configured) s.innerHTML = `One-click sending is set up (from <b>${esc(mailCfg.from)}</b>). Enter your Job Center key once on this device:`;
   else s.textContent = 'One-click sending is off — emails open in Gmail ready to send, and you attach the CV there.';
   $('#forgetKey')?.addEventListener('click', () => { store.set(KEY_KEY, ''); renderSendUi(); if ($('#mailDlg').open) renderMailActions(); });
@@ -2463,6 +2476,7 @@ function quickMailHead() {
     : n ? `<button class="btn primary" type="button" data-q="send">Send ${n} email${n === 1 ? '' : 's'}${cv ? ' with your CV' : ''}</button>`
       : `<span class="muted" style="font-size:12.5px;">${ready ? `Today’s ${QUICK_DAILY} are used up — open Quick apply tomorrow for the other ${ready}.` : quick.mail.some((m) => m.state === 'sent') ? 'All sent.' : 'Nothing left to send.'}</span>`;
   return `<p>One click sends each one its own email — role, company and matching skills filled in${cv ? ', CV attached' : ''} — one every ${Math.round(SEND_GAP_MS / 1000)} seconds, from ${esc(sendFrom())}${sendMode() === 'gmail' && !gmail.email ? ' (the first time, Google asks you to allow it)' : ''}. Up to ${QUICK_DAILY} a day keeps your Gmail clear of spam flags${left < QUICK_DAILY ? ` (${left} left today)` : ''}.</p>
+    ${sendMode() === 'gmail' && !gmail.email ? googleStepsHtml() : ''}
     ${cv ? '' : '<p class="qa-warn">No CV yet — upload it first so it goes with every email.</p>'}
     <div class="dlg-row">${btn}</div>`;
 }
