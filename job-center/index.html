@@ -511,6 +511,7 @@ kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--border);border
   .nav .count{position:absolute;top:2px;right:calc(50% - 22px);margin:0;}
   .main{padding:18px 16px 30px;}
   .mobile-top{display:flex !important;}
+  #installBtn{display:none;}
   .trow{grid-template-columns:1fr auto;gap:6px 10px;}
   .trow.head{display:none;}
   .trow .company{grid-area:1/1;}
@@ -530,6 +531,7 @@ kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--border);border
   .dlg-head, .dlg-body{padding-left:16px;padding-right:16px;}
 }
 .mobile-top{display:none;align-items:center;justify-content:space-between;margin-bottom:14px;font-size:12.5px;}
+.mobile-top #installBtnM{min-height:32px;}
 .mobile-top a{color:var(--text-dimmer);text-decoration:none;display:inline-flex;align-items:center;min-height:32px;padding:0 6px;margin-left:-6px;border-radius:6px;}
 .site-stat{color:var(--accent);font-weight:600;white-space:nowrap;}
 .about{margin-top:14px;max-width:880px;}
@@ -579,12 +581,12 @@ kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--border);border
       </a>
     </nav>
     <div class="sidebar-foot" id="sidebarStats"></div>
-    <button class="btn small" type="button" id="installBtn" title="Put Job Center on your home screen or desktop; it opens in its own window and works offline with the last jobs" hidden>📲 Install app</button>
+    <button class="btn small install-btn" type="button" id="installBtn" title="Put Job Center on your home screen or desktop; it opens in its own window and works offline with the last jobs" hidden>📲 Install app</button>
     <a class="back-link" href="/job-center/privacy.html" style="margin:0;">Privacy</a>
   </aside>
 
   <main class="main" id="main">
-    <div class="mobile-top"><a href="/">← Portfolio</a><span class="muted">Job Center</span></div>
+    <div class="mobile-top"><a href="/">← Portfolio</a><span class="dlg-row" style="gap:8px;"><button class="btn small install-btn" type="button" id="installBtnM" title="Put Job Center on your home screen; it works offline with the last jobs" hidden>📲 Install</button><span class="muted">Job Center</span></span></div>
     <noscript><div class="panel" style="margin-bottom:16px;"><h1 style="font-size:22px;margin-bottom:8px;">Job Center: free live jobs with HR emails</h1><p>Free job search: fresh jobs from 13 job boards and 40 company career pages, the HR email for each job, and quick apply from your own Gmail. No sign-up.</p><p style="margin-top:8px;">Job Center needs JavaScript. Please turn it on to see the jobs.</p></div></noscript>
 
     <!-- DASHBOARD -->
@@ -2153,9 +2155,10 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
 // "Install app": the browser offers it once the page qualifies (manifest + service worker);
 // installed, Job Center opens in its own window and shows the last jobs even offline.
 let installEvt = null;
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('#installBtn').hidden = false; });
-window.addEventListener('appinstalled', () => { installEvt = null; $('#installBtn').hidden = true; toast('Job Center is installed — open it from your home screen or app list.'); });
-$('#installBtn').addEventListener('click', async () => { if (!installEvt) return; installEvt.prompt(); const r = await installEvt.userChoice.catch(() => null); if (r?.outcome !== 'accepted') return; installEvt = null; $('#installBtn').hidden = true; });
+const installBtns = (hidden) => document.querySelectorAll('.install-btn').forEach((b) => { b.hidden = hidden; });
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; installBtns(false); });
+window.addEventListener('appinstalled', () => { installEvt = null; installBtns(true); toast('Job Center is installed — open it from your home screen or app list.'); });
+document.querySelectorAll('.install-btn').forEach((btn) => btn.addEventListener('click', async () => { if (!installEvt) return; installEvt.prompt(); const r = await installEvt.userChoice.catch(() => null); if (r?.outcome !== 'accepted') return; installEvt = null; installBtns(true); }));
 async function notify(title, body) {
   try {
     if (swReg) { await swReg.showNotification(title, { body, tag: 'job-center' }); return; }
