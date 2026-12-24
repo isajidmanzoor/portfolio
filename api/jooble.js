@@ -2,7 +2,7 @@
 // The free Jooble key allows 100 requests a day. /api/jobs runs on every page load and every
 // 5-minute notification check, and a fresh server instance forgets its memory, so Jooble is
 // asked from this separate endpoint instead: the CDN answers repeat calls for 3 hours, which
-// keeps it to about 4 requests every 3 hours (~32 a day) however often the page is opened.
+// keeps it to 4–7 requests every 3 hours (under 60 a day) however often the page is opened.
 
 const UA = 'Mozilla/5.0 (compatible; SajidJobCenter/2.0; +https://sajidthebhatti.vercel.app/job-center/)';
 const SEARCHES = ['QA Engineer', 'SQA Engineer', 'Software Tester', 'QA Automation'];
@@ -10,13 +10,25 @@ const CACHE_OK = 's-maxage=10800, stale-while-revalidate=86400';
 // A failed or quota-exhausted reply is cached too, so errors don't burn more requests.
 const CACHE_ERR = 's-maxage=1800';
 
-let memo = { at: 0, body: null };   // second guard, per server instance
+let memo = { at: 0, body: null, variant: null };   // second guard, per server instance
 
-async function search(key, keywords) {
-  const r = await fetch(`https://jooble.org/api/${encodeURIComponent(key)}`, {
+// Jooble keeps one index per country: jooble.org returned no jobs for location "Pakistan", so
+// the Pakistan index (pk.jooble.org) is tried first. The first search tries these in order and
+// stops at the first that returns jobs; the other searches then use that one.
+const VARIANTS = [
+  { host: 'pk.jooble.org', location: 'Pakistan' },
+  { host: 'pk.jooble.org', location: '' },
+  { host: 'jooble.org', location: 'Pakistan' },
+  { host: 'jooble.org', location: 'Lahore' },
+];
+
+async function search(key, keywords, v) {
+  const body = { keywords, page: '1' };
+  if (v.location) body.location = v.location;
+  const r = await fetch(`https://${v.host}/api/${encodeURIComponent(key)}`, {
     method: 'POST',
     headers: { 'User-Agent': UA, Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ keywords, location: 'Pakistan', page: '1', ResultOnPage: '50' }),
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(6000),
   });
   if (r.status === 401 || r.status === 403) throw new Error('API key rejected');
@@ -40,15 +52,33 @@ export default async function handler(req, res) {
     res.setHeader('Cache-Control', CACHE_OK);
     return res.status(200).json(memo.body);
   }
-  const results = await Promise.allSettled(SEARCHES.map((q) => search(key, q)));
-  const ok = results.filter((r) => r.status === 'fulfilled');
-  if (!ok.length) {
+  let requests = 0, variant = memo.variant, first = [];
+  const tried = [];
+  try {
+    // Find the index/location that has jobs (remembered per instance once found).
+    for (const v of variant ? [variant] : VARIANTS) {
+      requests++;
+      first = await search(key, SEARCHES[0], v);
+      tried.push(`${v.host}${v.location ? ' ' + v.location : ''}: ${first.length}`);
+      if (first.length) { variant = v; break; }
+    }
+  } catch (e) {
     res.setHeader('Cache-Control', CACHE_ERR);
-    return res.status(200).json({ error: String(results[0].reason?.message || results[0].reason).slice(0, 80), jobs: [] });
+    return res.status(200).json({ error: String(e.message || e).slice(0, 80), tried, jobs: [] });
   }
+  if (!first.length) {
+    // No index had jobs: keep this for the full 3 hours too, or the probing alone would use the quota.
+    const body = { updated: Date.now(), requests, tried, jobs: [] };
+    memo = { at: Date.now(), body, variant: null };
+    res.setHeader('Cache-Control', CACHE_OK);
+    return res.status(200).json(body);
+  }
+  const rest = await Promise.allSettled(SEARCHES.slice(1).map((q) => search(key, q, variant)));
+  requests += rest.length;
   const pick = (x) => ({ title: x.title, company: x.company, location: x.location, snippet: x.snippet, salary: x.salary, type: x.type, link: x.link, updated: x.updated });
-  const body = { updated: Date.now(), requests: SEARCHES.length, jobs: ok.flatMap((r) => r.value).map(pick) };
-  memo = { at: Date.now(), body };
+  const jobs = [first, ...rest.filter((r) => r.status === 'fulfilled').map((r) => r.value)].flat().map(pick);
+  const body = { updated: Date.now(), requests, index: `${variant.host}${variant.location ? ' ' + variant.location : ''}`, tried, jobs };
+  memo = { at: Date.now(), body, variant };
   res.setHeader('Cache-Control', CACHE_OK);
   return res.status(200).json(body);
 }
