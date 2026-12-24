@@ -164,6 +164,7 @@ input[type="date"]{color-scheme:dark;}
 .cat.on{border-color:var(--accent);color:var(--accent);background:var(--panel);}
 .cat.on b{color:var(--accent);}
 .lj-tag.cat-tag{color:var(--text);border-color:var(--text-dimmer);}
+.lj-tag.fresh{color:var(--accent);border-color:var(--accent);}
 .lj-status{color:var(--text-dimmer);font-size:12.5px;margin-bottom:6px;}
 .sources{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;}
 .src{font-family:var(--mono);font-size:10px;border-radius:8px;padding:1px 7px;border:1px solid var(--border);color:var(--text-dimmer);}
@@ -431,7 +432,7 @@ dialog::backdrop{background:rgba(5,7,10,.7);}
     <!-- LIVE JOBS -->
     <section class="view" id="view-live" hidden>
       <h1 tabindex="-1">Live Jobs</h1>
-      <p class="sub">Jobs of every kind (QA, SEO, development, marketing, design and more) from remote job boards and Pakistani job sites (through Jooble), refreshed every 15 minutes. Pick a field below to see only its jobs. QA jobs are scored for your profile (Playwright, API testing, about 2 years’ experience, based in Lahore).</p>
+      <p class="sub">Jobs of every kind (QA, SEO, development, marketing, design and more) from remote job boards (Himalayas, We Work Remotely, Jobicy, RemoteOK and more) and Pakistani job sites (through Jooble), refreshed every 15 minutes; every job posted in the last 24 hours is kept. Pick a field below to see only its jobs. QA jobs are scored for your profile (Playwright, API testing, about 2 years’ experience, based in Lahore).</p>
       <div class="toolbar">
         <input type="search" id="ljSearch" placeholder="Search (e.g. seo, react, playwright, lahore)" aria-label="Search jobs">
         <select id="ljSort" aria-label="Sort jobs">
@@ -442,7 +443,7 @@ dialog::backdrop{background:rgba(5,7,10,.7);}
       </div>
       <div class="lj-filters">
         <label class="toggle" title="Only jobs that accept applicants living in Pakistan. Most remote boards limit QA roles to the US or Europe, so this list is shorter and changes more slowly."><input type="checkbox" id="fPk"> Open to Pakistan <b class="cnt" data-cnt="fPk"></b></label>
-        <label class="toggle age" title="When the job was posted"><span aria-hidden="true">Posted</span><select id="fAge" aria-label="Posted"><option value="0">Any time</option><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option></select></label>
+        <label class="toggle age" title="When the job was posted"><span aria-hidden="true">Posted</span><select id="fAge" aria-label="Posted"><option value="0">Any time</option><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option></select></label>
         <label class="toggle"><input type="checkbox" id="fSenior"> Hide senior/lead <b class="cnt" data-cnt="fSenior"></b></label>
         <label class="toggle" title="Jobs whose official post lists an email address"><input type="checkbox" id="fEmail"> Has email <b class="cnt" data-cnt="fEmail"></b></label>
       </div>
@@ -1195,7 +1196,7 @@ let hiddenJobs = new Set(store.get(HIDDEN_KEY, []));
 const stored = store.get(PREFS_KEY, {});
 const prefs = stored.v === 2 ? stored : { v: 2, sort: stored.sort };
 $('#fPk').checked = !!prefs.pk;
-$('#fAge').value = String([0, 7, 14, 30].includes(prefs.age) ? prefs.age : 0);
+$('#fAge').value = String([0, 1, 7, 14, 30].includes(prefs.age) ? prefs.age : 0);
 $('#fSenior').checked = !!prefs.senior;
 $('#fEmail').checked = !!prefs.email;
 live.cat = prefs.cat || '';
@@ -1219,7 +1220,7 @@ const jobCat = (j) => j.category || QA_CAT;
 const qaJobs = (list = live.jobs) => list.filter((j) => jobCat(j) === QA_CAT);
 
 // All filters as one state, so the page can count what each choice would show before it is made.
-const AGE = { 0: 'Any time', 7: 'Last 7 days', 14: 'Last 14 days', 30: 'Last 30 days' };
+const AGE = { 0: 'Any time', 1: 'Last 24 hours', 7: 'Last 7 days', 14: 'Last 14 days', 30: 'Last 30 days' };
 const TOGGLES = { fPk: 'Open to Pakistan', fSenior: 'Hide senior/lead', fEmail: 'Has email' };
 function curState() {
   return { fPk: $('#fPk').checked, fSenior: $('#fSenior').checked, fEmail: $('#fEmail').checked, age: +$('#fAge').value || 0, cat: live.cat || '', q: $('#ljSearch').value.trim().toLowerCase() };
@@ -1305,7 +1306,8 @@ function renderLive() {
   const list = filteredJobs();
   renderFilterCounts();
   const ok = d.sources.filter((s) => s.ok), active = d.sources.filter((s) => !s.setup);
-  $('#ljStatus').textContent = `${list.length} of ${live.jobs.length} jobs shown · ${d.totalScanned} listings scanned from ${ok.length} of ${active.length} sources · updated ${ago(d.updated)}`;
+  const today = live.jobs.filter((j) => j.posted >= Date.now() - DAY).length;
+  $('#ljStatus').textContent = `${list.length} of ${live.jobs.length} jobs shown · ${today} posted in the last 24 hours · ${d.totalScanned} listings scanned from ${ok.length} of ${active.length} sources · updated ${ago(d.updated)}`;
   // Per board: listings scanned → jobs kept → of those, open to Pakistan. A board that needs an
   // API key before it can be used says so instead of looking broken.
   $('#ljSources').innerHTML = d.sources.map((s) => {
@@ -1341,7 +1343,7 @@ function renderLive() {
         ${j.openToPK ? '<span class="lj-tag pk">Open to Pakistan</span>' : ''}
         ${j.remote ? '<span class="lj-tag">Remote</span>' : ''}
         ${pay ? `<span class="lj-tag money">${esc(pay)}</span>` : ''}
-        ${j.posted ? `<span class="lj-tag" title="${esc(new Date(j.posted).toLocaleString())}">${esc(ago(j.posted))}</span>` : ''}
+        ${j.posted ? `<span class="lj-tag${j.posted >= Date.now() - DAY ? ' fresh' : ''}" title="Posted ${esc(new Date(j.posted).toLocaleString())}">${esc(ago(j.posted))}</span>` : ''}
         <span class="lj-tag">${esc(j.source)}</span>
       </div>
       <div class="lj-why">Why: ${esc((j.reasons || []).join(' · '))}</div>

@@ -135,12 +135,29 @@ async function getJson(url) {
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return r.json();
 }
+async function getText(url) {
+  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/rss+xml, application/xml, text/xml' }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.text();
+}
+// RSS items as {tag: [values]}, with CDATA unwrapped and entities decoded (repeated tags such
+// as <category> keep every value).
+const unxml = (s) => String(s || '').replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/, '$1')
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0*39;|&apos;/g, "'").replace(/&amp;/g, '&');
+export function rssItems(xml) {
+  return String(xml || '').split('<item>').slice(1).map((chunk) => {
+    const tags = {};
+    for (const m of chunk.split('</item>')[0].matchAll(/<([\w:]+)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/g)) (tags[m[1]] ||= []).push(unxml(m[2]).trim());
+    return tags;
+  });
+}
+const DAY_MS = 864e5;
 
 // ---------- contact emails ----------
 // Only addresses printed in the official job post: never guessed (guesses bounce and look like spam).
 const EMAIL_RE = /[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,24}/gi;
 const NOT_CONTACT = /^(?:no-?reply|donotreply|do-not-reply|privacy|gdpr|dpo|abuse|security|legal|unsubscribe|press|media|example|test|user|name|email|you|your\.?name|first\.?last|firstname\.lastname)@|@(?:example|test|domain|email|sentry)\.|\.(?:png|jpe?g|gif|svg|webp)$/i;
-const BOARD = /@(?:[a-z0-9-]+\.)?(?:himalayas\.app|remotive\.com|remoteok\.com|jobicy\.com|arbeitnow\.com)$/i;
+const BOARD = /@(?:[a-z0-9-]+\.)?(?:himalayas\.app|remotive\.com|remoteok\.com|jobicy\.com|arbeitnow\.com|weworkremotely\.com)$/i;
 const HIRING = /(?:^|[._-])(?:hr|careers?|jobs?|recruit\w*|talent|hiring|apply|applications?|cv|resumes?|people|join)(?:[._-]|$)/i;
 
 export function findEmails(html) {
@@ -168,10 +185,13 @@ async function himalayas() {
   const newest = [1, 2, 3, 4, 5].map((page) => ({ q: '', page, isPk: true, recent: true }));
   const fields = ['seo', 'digital marketing', 'social media', 'developer', 'designer', 'data analyst', 'sales', 'customer support', 'content writer', 'product manager', 'devops', 'accountant', 'recruiter', 'virtual assistant']
     .map((q) => ({ q, page: 1, isPk: true }));
-  const pages = await Promise.allSettled([...pk, ...world, ...newest, ...fields].map(({ q, page, isPk, recent }) =>
-    getJson(`https://himalayas.app/jobs/api/search?q=${encodeURIComponent(q)}${isPk ? '&country=PK' : ''}${recent ? '&sort=recent' : ''}&page=${page}`)
-      .then((j) => (j.jobs || []).map((x) => ({ x, isPk })))));
-  if (pages.every((p) => p.status === 'rejected')) throw pages[0].reason;
+  const [pages, feed] = await Promise.all([
+    Promise.allSettled([...pk, ...world, ...newest, ...fields].map(({ q, page, isPk, recent }) =>
+      getJson(`https://himalayas.app/jobs/api/search?q=${encodeURIComponent(q)}${isPk ? '&country=PK' : ''}${recent ? '&sort=recent' : ''}&page=${page}`)
+        .then((j) => (j.jobs || []).map((x) => ({ x, isPk }))))),
+    himalayasFeed().catch(() => []),
+  ]);
+  if (pages.every((p) => p.status === 'rejected') && !feed.length) throw pages[0].reason;
   return pages.filter((p) => p.status === 'fulfilled').flatMap((p) => p.value).map(({ x, isPk }) => {
     const regions = x.locationRestrictions || [];
     return {
@@ -184,6 +204,44 @@ async function himalayas() {
       text: `${x.excerpt || ''} ${(x.categories || []).join(' ')} ${strip(x.description).slice(0, 2500)}`,
       blurb: `${strip(x.excerpt)} ${strip(x.description).slice(0, 1500)}`,
       contacts: findEmails(x.description),
+    };
+  }).concat(feed);
+}
+
+// Himalayas' RSS feed: its newest 100 jobs worldwide, all from the last day or so, so jobs of
+// any kind appear within minutes of being posted, not only those the searches above find.
+async function himalayasFeed() {
+  return rssItems(await getText('https://himalayas.app/jobs/rss')).filter((t) => t.link?.[0] && t.title?.[0]).map((t) => {
+    const regions = t['himalayasJobs:locationRestriction'] || [];
+    const html = t['content:encoded']?.[0] || t.description?.[0] || '';
+    return {
+      source: 'Himalayas', title: strip(t.title[0]), company: strip(t['himalayasJobs:companyName']?.[0]) || 'Company not listed',
+      location: regions.length ? regions.join(', ') : 'Worldwide',
+      remote: true, openToPK: !regions.length || regions.includes('Pakistan'),
+      tags: (t.category || []).slice(0, 3).map((c) => c.replace(/-/g, ' ')),
+      url: t.link[0], posted: toMs(t.pubDate?.[0]),
+      text: `${t.description?.[0] || ''} ${strip(html).slice(0, 2500)}`, blurb: strip(html).slice(0, 1500), contacts: findEmails(html),
+    };
+  });
+}
+
+// We Work Remotely: its newest 100 remote jobs of every kind, from the public RSS feed.
+// Titles read "Company: Job title". "Anywhere in the World" jobs often still list the countries
+// they hire in, so Pakistan must be in that list when there is one.
+const FLAG = /[\u{1F1E6}-\u{1F1FF}]/gu;
+async function weworkremotely() {
+  return rssItems(await getText('https://weworkremotely.com/remote-jobs.rss')).filter((t) => t.link?.[0] && t.title?.[0]).map((t) => {
+    const full = t.title[0], cut = full.indexOf(': ');
+    const region = t.region?.[0] || 'Remote';
+    const countries = (t.country?.[0] || '').replace(FLAG, '').replace(/\s+/g, ' ').replace(/,?\s+and\s+(?=[^,]+$)/, ', ').trim();
+    const desc = t.description?.[0] || '';
+    return {
+      source: 'We Work Remotely', title: strip(cut > 0 ? full.slice(cut + 2) : full), company: strip(cut > 0 ? full.slice(0, cut) : '') || 'Company not listed',
+      location: countries || region, remote: true,
+      openToPK: countries ? /\bpakistan\b/i.test(countries) : OPEN_TO_PK.test(region),
+      tags: [t.category?.[0], t.type?.[0]].filter(Boolean),
+      url: t.link[0], posted: toMs(t.pubDate?.[0]),
+      text: `${t.skills?.[0] || ''} ${strip(desc).slice(0, 2500)}`, blurb: strip(desc).slice(0, 1500), contacts: findEmails(desc),
     };
   });
 }
@@ -270,7 +328,7 @@ async function jooble(ctx) {
   return jobs;
 }
 
-const SOURCES = { Himalayas: himalayas, Remotive: remotive, RemoteOK: remoteok, Jobicy: jobicy, Arbeitnow: arbeitnow, Jooble: jooble };
+const SOURCES = { Himalayas: himalayas, 'We Work Remotely': weworkremotely, Remotive: remotive, RemoteOK: remoteok, Jobicy: jobicy, Arbeitnow: arbeitnow, Jooble: jooble };
 
 function hashId(s) {
   let h = 0;
@@ -300,8 +358,10 @@ export function summarize(text, title) {
 const clip = (s) => (s.length > 220 ? s.slice(0, 217).replace(/\s+\S*$/, '') + '…' : s);
 
 // Most jobs a category keeps (best score first), so the reply stays small enough for phones.
+// Jobs posted in the last 24 hours are always kept and don't count toward it.
 const PER_CATEGORY = { [QA_CATEGORY]: 150 };
 const PER_CATEGORY_DEFAULT = 60;
+const isFresh = (j) => j.posted && Date.now() - j.posted <= DAY_MS;
 
 export function rank(all) {
   const seen = new Map();
@@ -319,7 +379,7 @@ export function rank(all) {
     return { ...rest, id: hashId(j.url), category, score, reasons, skills, summary: summarize(blurb ?? text, j.title) };
   }).sort((a, b) => b.score - a.score || b.posted - a.posted);
   const kept = {};
-  return scored.filter((j) => (kept[j.category] = (kept[j.category] || 0) + 1) <= (PER_CATEGORY[j.category] ?? PER_CATEGORY_DEFAULT));
+  return scored.filter((j) => isFresh(j) || (kept[j.category] = (kept[j.category] || 0) + 1) <= (PER_CATEGORY[j.category] ?? PER_CATEGORY_DEFAULT));
 }
 
 export default async function handler(req, res) {
