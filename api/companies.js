@@ -189,8 +189,9 @@ async function hackerNews() {
   const s = await getJson('https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring&hitsPerPage=10');
   const threads = (s.hits || []).filter((h) => /who is hiring/i.test(h.title || ''));
   if (!threads.length) throw new Error('no thread found');
-  // Early in a month the new thread is short: last month's is read too.
-  const pick = threads.slice(0, Date.now() - toMs(threads[0].created_at_i) < 10 * 864e5 ? 2 : 1);
+  // This month's thread and last month's: these posts stay open for weeks, and a post with an
+  // email is the kind Quick apply needs most (two in five give one), so both are read.
+  const pick = threads.slice(0, 2);
   const lists = await Promise.all(pick.map((t) => getJson(`https://hn.algolia.com/api/v1/search?tags=comment,story_${t.objectID}&hitsPerPage=1000`, 20000).then((c) => (c.hits || []).filter((h) => String(h.parent_id) === String(t.objectID)))));
   const posts = lists.flat();
   const jobs = [];

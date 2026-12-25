@@ -1,0 +1,39 @@
+name: Job Center company emails
+
+# Looks up the hiring email on the website of every company on the live job list whose post
+# gives none (scripts/find-emails.mjs) and commits the answers to job-center/data/company-emails.json,
+# so Quick apply has them for everyone. Vercel redeploys the site on the commit.
+on:
+  schedule:
+    - cron: "17 */2 * * *"   # every 2 hours
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: find-emails
+  cancel-in-progress: false
+
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Find emails
+        id: find
+        env:
+          BUDGET_MS: "1080000"
+        run: node scripts/find-emails.mjs
+      - name: Commit the cache
+        run: |
+          git add job-center/data/company-emails.json
+          if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
+          git -c user.name="job-center-bot" -c user.email="job-center-bot@users.noreply.github.com" \
+            commit -m "Job Center: company emails — ${{ steps.find.outputs.summary }}"
+          git pull --rebase origin main
+          git push origin HEAD:main

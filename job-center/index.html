@@ -3059,11 +3059,32 @@ const quick = { mail: [], site: [], left: [], ids: new Set(), skipped: 0, runnin
 // Emails found on companies' own websites (/api/contacts), kept in this browser: a company with
 // an email for 30 days, one without for 3, so Find emails doesn't ask about it again each time.
 const FOUND_KEY = 'jc_found_emails_v2';
-const companyKey = (c) => String(c || '').toLowerCase().replace(/\s+/g, ' ').trim();
+// "Acme Inc." / "ACME, Inc" / "Acme Technologies Ltd." are one company for the one-per-company rule.
+const CO_SUFFIX = /\b(?:inc|llc|ltd|limited|pvt|private|gmbh|co|corp|corporation|company|plc|sa|ag|bv|pty|srl|sarl|llp|lp|oy|ab|as|kg|smc|spa|s\.a|s\.l)\b\.?/g;
+const companyKey = (c) => String(c || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' and ').replace(CO_SUFFIX, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+// The company behind an address: hr@acme.com and jobs@acme.com are one company (free mail isn't).
+const mailDom = (addr) => { const a = String(addr || '').toLowerCase(); return a.includes('@') && !FREE_MAIL.test(a) ? a.split('@')[1] : ''; };
 let foundEmails = store.get(FOUND_KEY, {});
+// Emails the site's own finder found on company websites for every visitor (job-center/data/,
+// refreshed every two hours by scripts/find-emails.mjs): the biggest source of addresses to apply to.
+const SHARED_URL = '/job-center/data/company-emails.json';
+let sharedEmails = {};
+async function loadSharedEmails() {
+  try {
+    const r = await fetch(SHARED_URL, { cache: 'no-cache', headers: { Accept: 'application/json' } });
+    if (!r.ok) return;
+    const d = await r.json();
+    sharedEmails = d?.companies && typeof d.companies === 'object' ? d.companies : {};
+    if (live.loaded) renderLive();
+  } catch { /* no shared list: this browser's own lookups still work */ }
+}
 function foundFor(job) {
-  const f = foundEmails[companyKey(job.company)];
-  return f && Date.now() - f.at < (f.emails?.length ? 30 : 3) * 864e5 ? f : null;
+  const k = companyKey(job.company), f = foundEmails[k];
+  if (f && Date.now() - f.at < (f.emails?.length ? 30 : 3) * 864e5) return f;
+  const sh = sharedEmails[k];
+  if (sh?.emails?.length) return { emails: sh.emails.slice(0, 3), domain: sh.domain || null, kind: sh.kind || null, at: sh.at || 0, shared: true };
+  if (sh && Date.now() - (sh.at || 0) < 3 * 864e5) return { emails: [], domain: sh.domain || null, kind: null, reason: sh.reason || '', at: sh.at, shared: true };
+  return null;
 }
 // An address that suits an application, not already emailed.
 const applyAddr = (list, used) => (list || []).map((e) => String(e).toLowerCase())
@@ -3089,6 +3110,7 @@ function sentLoad() {
     l = applications.flatMap((a) => (a.emails || []).map((m) => ({ to: String(m.to || '').toLowerCase(), co: companyKey(a.company), company: a.company, role: a.role, rk: roleKey(a.role), link: a.link || '', date: m.date || a.date, at: Date.parse(m.date || a.date) || 0, via: m.via || '' })));
     store.set(SENT_KEY, l);
   }
+  for (const x of l) if (x.company) x.co = companyKey(x.company); // keys from older versions
   return (sentLog = l);
 }
 const sentEntry = (to, { company, role, link }, via) => ({ to: String(to || '').toLowerCase(), co: companyKey(company), company: String(company || '').slice(0, 120), role: String(role || '').slice(0, 160), rk: roleKey(role), link: link || '', date: today(), at: Date.now(), via: String(via || '').slice(0, 60), from: String(sendFrom() || '').slice(0, 120) });
@@ -3098,6 +3120,7 @@ function sentAdd(e) {
   sentLog.push(e);
   if (sentLog.length > SENT_MAX) sentLog = sentLog.slice(-SENT_MAX);
   store.set(SENT_KEY, sentLog);
+  syncPush([e]);
 }
 const niceDate = (d) => { const t = Date.parse(String(d || '').slice(0, 10) + 'T00:00:00'); return Number.isFinite(t) ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : String(d || ''); };
 // Why this job must not be emailed (again) — '' when it may be. Checks the address, the job
@@ -3112,14 +3135,101 @@ function dupReason(job, to, used = null, coUsed = null, { fresh = false, tracker
   if (byLink) return `you applied to this job on ${niceDate(byLink.date)}`;
   const byRole = co && rk && log.find((x) => x.co === co && x.rk === rk);
   if (byRole) return `you applied for ${byRole.role} at ${byRole.company} on ${niceDate(byRole.date)}`;
+  const dom = mailDom(addr), fresh14 = (at) => Date.now() - (at || 0) < SAME_CO_DAYS * 864e5;
+  const byDom = dom && log.find((x) => mailDom(x.to) === dom && fresh14(x.at));
+  if (byDom) return `you emailed ${byDom.to} (same company) on ${niceDate(byDom.date)}`;
+  // Sent from your other phone or laptop (the sync keeps only hashes, so no names here).
+  const far = syncFind({ addr, link, co, rk, dom });
+  if (far) return far;
   if (addr && used?.has(addr)) return 'that address is already in this list';
+  if (dom && used?.has('@' + dom)) return 'another job at this company (same email domain) is already in this list';
   if (co && coUsed?.has(co)) return 'another job at this company is already in this list (one application per company)';
-  const recent = co && log.find((x) => x.co === co && Date.now() - (x.at || 0) < SAME_CO_DAYS * 864e5);
+  const recent = co && log.find((x) => x.co === co && fresh14(x.at));
   if (recent) return `you emailed ${recent.company} on ${niceDate(recent.date)} (${recent.role}) — one application per company every ${SAME_CO_DAYS} days`;
   if (tracker && tracked(job)) return 'already in your tracker';
   return '';
 }
 const emailedAddrs = () => new Set([...sentLoad().map((x) => x.to), ...applications.flatMap((a) => [a.email, ...(a.emails || []).map((m) => m.to)]).filter(Boolean).map((e) => e.toLowerCase())]);
+/* Sync across your devices: what this browser emailed is copied to the site (/api/sent) as salted
+   hashes under a hash of your Profile email, and read back on your other phone or laptop, so a job
+   applied to there is left out here too. No address, company or name leaves this browser — only
+   hashes — and it only works when the same email is in Profile on both devices. */
+const sync = { user: null, forEmail: '', remote: new Map(), pulledAt: 0, pushing: false };
+// 53-bit string hash (cyrb53) as 14 hex characters.
+function h53(str) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0, ch; i < str.length; i++) { ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507); h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507); h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, '0');
+}
+async function syncUser() {
+  const email = String(prof.email || '').trim().toLowerCase();
+  if (!EMAIL_OK.test(email) || !crypto?.subtle) return null;
+  if (sync.forEmail !== email) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('jc-sent|' + email));
+    sync.user = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    sync.forEmail = email; sync.remote = new Map(); sync.pulledAt = 0;
+  }
+  return sync.user;
+}
+const syncKey = (k) => h53(sync.user + '|' + k);
+// The hashes one sent-log entry stands for: the address, the job link, the role at the company, the company, the email domain.
+function syncKeys(e) {
+  const ks = [];
+  if (e.to) ks.push('to|' + e.to);
+  if (e.link) ks.push('link|' + e.link);
+  if (e.co && e.rk) ks.push('co|' + e.co + '|' + e.rk);
+  if (e.co) ks.push('cok|' + e.co);
+  const d = mailDom(e.to); if (d) ks.push('dom|' + d);
+  return ks.map((k) => [syncKey(k), e.date || today()]);
+}
+// Why a job must not be emailed, according to the other devices — '' when nothing is known.
+function syncFind({ addr, link, co, rk, dom }) {
+  if (!sync.user || !sync.remote.size) return '';
+  const d = (k) => sync.remote.get(syncKey(k));
+  let on;
+  if (addr && (on = d('to|' + addr))) return `you emailed ${addr} on ${niceDate(on)} from another device`;
+  if (link && (on = d('link|' + link))) return `you applied to this job on ${niceDate(on)} from another device`;
+  if (co && rk && (on = d('co|' + co + '|' + rk))) return `you applied for this role at this company on ${niceDate(on)} from another device`;
+  const within = (day) => Date.now() - (Date.parse(String(day).slice(0, 10) + 'T00:00:00') || 0) < SAME_CO_DAYS * 864e5;
+  if (dom && (on = d('dom|' + dom)) && within(on)) return `you emailed this company (${dom}) on ${niceDate(on)} from another device`;
+  if (co && (on = d('cok|' + co)) && within(on)) return `you emailed this company on ${niceDate(on)} from another device — one application per company every ${SAME_CO_DAYS} days`;
+  return '';
+}
+async function syncPull(timeoutMs = 8000) {
+  if (!navigator.onLine || !(await syncUser())) return false;
+  const u = sync.user;
+  try {
+    const r = await fetch(`/api/sent?u=${u}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(timeoutMs) });
+    if (!r.ok || u !== sync.user) return false;
+    const { h = [] } = await r.json();
+    const before = sync.remote.size;
+    for (const [hash, day] of h) if (typeof hash === 'string' && !sync.remote.has(hash)) sync.remote.set(hash, String(day));
+    sync.pulledAt = Date.now();
+    syncPushAll();
+    return sync.remote.size > before;
+  } catch { return false; }
+}
+// Entries not yet copied to the site (new, or made before the sync existed).
+async function syncPushAll() { const todo = sentLoad().filter((e) => !e.s); if (todo.length) await syncPush(todo); }
+async function syncPush(entries) {
+  if (sync.pushing || !navigator.onLine || !(await syncUser())) return;
+  sync.pushing = true;
+  try {
+    for (let i = 0; i < entries.length; i += 80) {
+      const part = entries.slice(i, i + 80), add = part.flatMap(syncKeys);
+      const r = await fetch('/api/sent', { method: 'POST', headers: { 'content-type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ u: sync.user, add }), signal: AbortSignal.timeout(8000) });
+      if (!r.ok) break;
+      for (const [hash, day] of add) if (!sync.remote.has(hash)) sync.remote.set(hash, day);
+      const log = sentLoad(), done = new Set(part);
+      for (const e of log) if (done.has(e) || part.some((x) => x.to === e.to && x.co === e.co && x.rk === e.rk && x.date === e.date)) e.s = 1;
+      store.set(SENT_KEY, log);
+    }
+  } catch { /* offline or the sync is down: tried again on the next pull */ }
+  finally { sync.pushing = false; }
+}
+window.addEventListener('online', () => { syncPull(); });
 // Only one tab sends at a time.
 const QUICK_LOCK = 'jc_quick_lock';
 const quickLockedElsewhere = () => { const at = store.get(QUICK_LOCK, 0); return !quick.running && at && Date.now() - at < 20000; };
@@ -3145,20 +3255,26 @@ function openQuick(list) {
   if (!fromPaste && !live.loaded) { toast('Jobs are still loading — try again in a moment.'); return; }
   if (!quick.running) {
     quick.from = fromPaste ? 'paste' : 'live';
-    const shown = fromPaste ? list : filteredJobs();
-    quick.mail = []; quick.site = []; quick.left = []; quick.skipped = 0; quick.siteShown = 30; quick.ids = new Set();
-    if (!quick.find?.running) quick.find = null;
-    sentLog = null; // read fresh
-    const ctx = quickCtx();
-    for (const j of shown) quickPlace(j, ctx);
+    quick.src = fromPaste ? list : null;
+    quickBuild();
+    // What your other devices sent since the last look: when something new is known, the list is built again.
+    syncPull().then((changed) => { if (changed && $('#quickDlg').open && !quick.running && !quick.find?.running) { quickBuild(); renderQuick(); } });
   }
   renderQuick();
   quickWatchStart();
   if (!$('#quickDlg').open) $('#quickDlg').showModal();
 }
+function quickBuild() {
+  const shown = quick.src || filteredJobs();
+  quick.mail = []; quick.site = []; quick.left = []; quick.skipped = 0; quick.siteShown = 30; quick.ids = new Set();
+  if (!quick.find?.running) quick.find = null;
+  sentLog = null; // read fresh
+  const ctx = quickCtx();
+  for (const j of shown) quickPlace(j, ctx);
+}
 
 // The addresses and companies already in this list, so a new job never doubles one.
-const quickCtx = () => { const used = emailedAddrs(), coUsed = new Set(); for (const m of quick.mail) { if (m.state !== 'skipped') { used.add(m.to); coUsed.add(companyKey(m.job.company)); } } return { used, coUsed }; };
+const quickCtx = () => { const used = emailedAddrs(), coUsed = new Set(); for (const m of quick.mail) { if (m.state !== 'skipped') { used.add(m.to); const d = mailDom(m.to); if (d) used.add('@' + d); coUsed.add(companyKey(m.job.company)); } } return { used, coUsed }; };
 // Puts one job in the email list, the site list, or the left-out list; '' when it is already there.
 function quickPlace(j, { used, coUsed }) {
   const jid = j.id || safeUrl(j.url) || (j.contacts?.[0] ? `${j.contacts[0]}|${j.title}` : '');
@@ -3169,7 +3285,7 @@ function quickPlace(j, { used, coUsed }) {
   const to = listed || (f && applyAddr(f.emails, used)) || '';
   const why = dupReason(j, to, used, to ? coUsed : null);
   if (why) { quick.skipped++; quick.left.push({ job: j, to, why }); return 'left'; }
-  if (to) { used.add(to); coUsed.add(companyKey(j.company)); quick.mail.push({ job: j, to, state: 'ready', fresh: quick.watch?.on, ...(f ? { found: { domain: f.domain, kind: f.kind } } : {}) }); return 'mail'; }
+  if (to) { used.add(to); const d = mailDom(to); if (d) used.add('@' + d); coUsed.add(companyKey(j.company)); quick.mail.push({ job: j, to, state: 'ready', fresh: quick.watch?.on, ...(f ? { found: { domain: f.domain, kind: f.kind } } : {}) }); return 'mail'; }
   if (safeUrl(j.url)) { quick.site.push({ job: j, state: 'ready' }); return 'site'; }
   return '';
 }
@@ -3292,7 +3408,8 @@ function renderQuick() {
     <div class="dlg-row"><button class="btn small" type="button" data-q="copyme">Copy my details</button></div>
     <ul class="qa-list">${quick.site.slice(0, quick.siteShown).map(siteRow).join('')}</ul>
     ${quick.site.length > quick.siteShown ? `<button class="btn small" type="button" data-q="more">Show more (${quick.site.length - quick.siteShown} left)</button>` : ''}</section>` : '';
-  $('#qBody').innerHTML = who + '<p id="qWatch" class="muted qa-watch" hidden></p>' + mailSec + siteSec + leftSec;
+  const safe = `<p class="muted" style="font-size:12px;margin:4px 0 2px;">Nothing is ever sent twice: each job, address and company is checked against everything this browser sent${sync.user ? ' and what you sent from your other devices (same email in Profile)' : ''}, and one application per company every ${SAME_CO_DAYS} days.</p>`;
+  $('#qBody').innerHTML = who + safe + '<p id="qWatch" class="muted qa-watch" hidden></p>' + mailSec + siteSec + leftSec;
   renderQuickWatch();
 }
 function quickRow(kind, i) {
@@ -3490,6 +3607,7 @@ async function sendQuickMail() {
   try { token = tokenP ? await tokenP : null; } catch (err) {
     quick.running = false; quickHead(); toast(err.message); return;
   }
+  await syncPull(4000); // what your other devices sent in the meantime
   let sent = 0, failed = 0, dup = 0;
   store.set(QUICK_LOCK, Date.now());
   for (let k = 0; k < queue.length; k++) {
@@ -3558,6 +3676,11 @@ $('#qBody').addEventListener('click', async (e) => {
   else if (act === 'gmail') {
     const m = quick.mail[i], msg = jobMail(m.job), enc = encodeURIComponent;
     window.open(`https://mail.google.com/mail/?view=cm&fs=1&to=${enc(m.to)}&su=${enc(msg.subject)}&body=${enc(msg.text)}`, '_blank', 'noopener');
+    if (m.state === 'ready') {
+      logEmailed({ company: m.job.company || 'Unknown company', role: m.job.title, link: safeUrl(m.job.url), skills: m.job.skills || [], source: quickSource(m) }, m.to, 'opened in Gmail');
+      m.state = 'sent'; quickRow('m', i); quickHead(); renderLive();
+      toast('Counted as emailed, so this job is never offered again — it’s in your tracker as Applied.');
+    }
   } else if (act === 'sentok') {
     const m = quick.mail[i];
     logEmailed({ company: m.job.company || 'Unknown company', role: m.job.title, link: safeUrl(m.job.url), skills: m.job.skills || [], source: quickSource(m) }, m.to, 'sent from Gmail');
@@ -4130,6 +4253,8 @@ refreshNotifUi();
 route();
 // Fetch in the background so the Live Jobs badge can show new jobs.
 if (!live.loaded && !live.loading) loadLive();
+loadSharedEmails();
+syncPull();
 </script>
 </body>
 </html>

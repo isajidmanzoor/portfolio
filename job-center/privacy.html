@@ -64,6 +64,10 @@ code{font-family:'IBM Plex Mono',monospace;font-size:13px;background:var(--panel
   <h2>Visitor count</h2>
   <p>The site counts its visitors to show how many people use it (the number on Job Center’s dashboard). When a page opens, it sends our server (<code>/api/site</code>) only the page’s name and the date this browser was last counted, which your browser keeps under <code>site_last_visit</code>. The server adds one to a few totals (visitors and page views, per day and in all) and stores nothing else: no IP address, browser details or anything that identifies you. The totals are kept in a Cloudflare database.</p>
 
+  <h2>Never applying twice: sync across your devices</h2>
+  <p>So the same job is never emailed twice from your other phone or laptop, Quick apply copies what this browser has emailed to our server (<code>/api/sent</code>) as <b>hashes only</b>: a one-way code of the address, the job link, the role at the company, the company and the email domain, plus the day it was sent, under a one-way code of your Profile email. No email address, company, name or job is readable in it, and the hashes are salted with your own code, so they cannot be matched across people. Your other devices read these codes back when the same email is in Profile there, and leave those jobs out. The codes are kept in a Cloudflare database; they go nowhere else.</p>
+  <p>Addresses that companies publish for applications are also found by a scheduled job on the site itself (<code>job-center/data/company-emails.json</code>), the same way <b>Find emails</b> does, so every visitor's Quick apply has them without looking the companies up again. That list holds company addresses only, nothing about visitors.</p>
+
   <h2>Hosting</h2>
   <p>The site is hosted on Vercel, which may keep standard technical logs (such as IP address and browser type) to run and protect the service. Job Center sets no advertising or tracking cookies.</p>
 
