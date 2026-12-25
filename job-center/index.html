@@ -461,6 +461,13 @@ details[open] > .profile-sum::after{content:'Close ▴';}
 .qa-watch{font-size:12.5px;margin:6px 0 2px;display:flex;align-items:flex-start;gap:8px;}
 .qa-watch>span:last-child{flex:1;min-width:0;}
 .qa-dot{margin-top:5px;}
+.qa-where{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;}
+.qa-where .cat{font-size:12.5px;}
+.qa-where .cat:disabled{opacity:.55;cursor:default;}
+.qa-sending{margin-top:8px;padding:8px 10px;border-radius:8px;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--panel));font-size:12.5px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.qa-sending b{white-space:nowrap;}
+.qa-sending .qa-bar{flex:1;min-width:120px;height:6px;border-radius:3px;background:var(--border);overflow:hidden;}
+.qa-sending .qa-bar>span{display:block;height:100%;background:var(--accent);transition:width .3s;}
 .qa-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 0 var(--accent);animation:qaPulse 2s infinite;flex:none;}
 @keyframes qaPulse{0%{box-shadow:0 0 0 0 rgba(62,232,201,.5)}70%{box-shadow:0 0 0 8px rgba(62,232,201,0)}100%{box-shadow:0 0 0 0 rgba(62,232,201,0)}}
 @media (prefers-reduced-motion:reduce){.qa-dot{animation:none;}}
@@ -955,7 +962,9 @@ kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--border);border
 
 <dialog id="quickDlg" aria-labelledby="qTitle">
   <div class="dlg-head">
-    <div><h2 id="qTitle">Quick apply</h2><p id="qSub"></p></div>
+    <div style="flex:1;min-width:0;"><h2 id="qTitle">Quick apply</h2><p id="qSub"></p>
+      <div id="qWhere" class="qa-where" role="group" aria-label="Remote or onsite jobs" hidden></div>
+      <div id="qSending" class="qa-sending" role="status" aria-live="polite" hidden></div></div>
     <button class="icon-btn" type="button" data-close aria-label="Close">✕</button>
   </div>
   <div class="dlg-body" id="qBody"></div>
@@ -2754,10 +2763,10 @@ async function gmailSend({ to, subject, text, withCv }, token) {
   const data = await res.json().catch(() => ({}));
   if (res.ok && data.id) return data.id;
   const why = data.error?.message || `HTTP ${res.status}`;
-  if (res.status === 401) { gmail.token = ''; throw Object.assign(new Error('Google sign-in expired — press Send again to reconnect.'), { stop: true }); }
-  if (res.status === 429 || /rate|quota|limit/i.test(why)) throw Object.assign(new Error('Gmail says you have sent too many emails for now — try again later.'), { stop: true });
-  if (res.status === 403) throw Object.assign(new Error(`Gmail refused (${why}) — press Disconnect, then Connect Gmail again and allow sending.`), { stop: true });
-  throw new Error(`Gmail could not send it: ${why}`);
+  if (res.status === 401) { gmail.token = ''; throw Object.assign(new Error('Google sign-in expired — press Send again to reconnect.'), { stop: true, notSent: true }); }
+  if (res.status === 429 || /rate|quota|limit/i.test(why)) throw Object.assign(new Error('Gmail says you have sent too many emails for now — try again later.'), { stop: true, notSent: true });
+  if (res.status === 403) throw Object.assign(new Error(`Gmail refused (${why}) — press Disconnect, then Connect Gmail again and allow sending.`), { stop: true, notSent: true });
+  throw Object.assign(new Error(`Gmail could not send it: ${why}`), { notSent: true });
 }
 // One email by whichever way this device has. Resolves to how it went (for the tracker note).
 async function sendOne({ to, subject, text, withCv, copyToMe = false }, token) {
@@ -2774,7 +2783,7 @@ async function sendOne({ to, subject, text, withCv, copyToMe = false }, token) {
   if (res.ok && data.ok) return attachment ? 'sent with CV' : 'sent';
   if (res.status === 401) { store.set(KEY_KEY, ''); renderSendUi(); }
   if (res.status === 409 && data.dup) throw Object.assign(new Error(data.error || 'Already emailed today.'), { dup: true });
-  throw Object.assign(new Error(data.error || `Sending failed (HTTP ${res.status}).`), { stop: [401, 429, 503].includes(res.status) });
+  throw Object.assign(new Error(data.error || `Sending failed (HTTP ${res.status}).`), { stop: [401, 429, 503].includes(res.status), notSent: true });
 }
 function renderSendUi() {
   const s = $('#sendStatus');
@@ -2938,6 +2947,10 @@ function recordEmail(to, via) {
   if (app) compose.appId = app.id;
 }
 function logEmailed({ company, role, link = '', skills = [], source = '', appId = '' }, to, via) {
+  // The sent log first, whatever happens to the tracker below: this is what stops a second email.
+  sentAdd(sentEntry(to, { company, role, link }, via));
+  const c = store.get('jc_mail_count', {});
+  store.set('jc_mail_count', { day: today(), n: (c.day === today() ? c.n : 0) + 1 });
   let app = appId ? applications.find((a) => a.id === appId) : null;
   if (!app) {
     const r = addApplication({ company, role, status: 'applied', link, skills, notes: source ? `From ${source}` : '' });
@@ -2946,11 +2959,8 @@ function logEmailed({ company, role, link = '', skills = [], source = '', appId 
   if (!app) return null;
   app.email = to;
   app.emails.push({ to, date: today(), via });
-  sentAdd(sentEntry(to, { company, role, link }, via));
   app.notes = `${app.notes ? `${app.notes}\n` : ''}Emailed ${to} on ${today()} (${via}).`;
   if (app.status === 'saved') setStatus(app, 'applied'); else { saveApplications(); refreshAll(); }
-  const c = store.get('jc_mail_count', {});
-  store.set('jc_mail_count', { day: today(), n: (c.day === today() ? c.n : 0) + 1 });
   return app;
 }
 function alreadyEmailed(to) {
@@ -3056,6 +3066,39 @@ $('#emailGenBtn').addEventListener('click', () => {
 const QUICK_DAILY = 25;
 let SEND_GAP_MS = 8000;
 const quick = { mail: [], site: [], left: [], ids: new Set(), skipped: 0, running: false, stop: false, siteShown: 30, find: null, watch: null };
+// Remote / Onsite: Quick apply lists one kind at a time (remembered), so remote jobs' emails and
+// onsite jobs' emails are applied to separately. A job is remote when its board says so (or a
+// pasted post says remote / work from home); everything else counts as onsite.
+const QUICK_WHERE = 'jc_quick_where', WHERE_LABEL = { all: 'All', remote: 'Remote', onsite: 'Onsite' };
+quick.where = Object.hasOwn(WHERE_LABEL, store.get(QUICK_WHERE, 'all')) ? store.get(QUICK_WHERE, 'all') : 'all';
+const byWhere = (j) => quick.where === 'all' || (quick.where === 'remote') === !!j.remote;
+function renderQuickWhere() {
+  const el = $('#qWhere');
+  if (!el) return;
+  const src = quick.src || (live.loaded ? filteredJobs() : []);
+  const hasMail = (j) => (j.contacts || []).some((e) => EMAIL_OK.test(e) && !NOT_CONTACT.test(e)) || !!foundFor(j)?.emails?.length;
+  const n = { all: 0, remote: 0, onsite: 0 };
+  for (const j of src) if (hasMail(j)) { n.all++; n[j.remote ? 'remote' : 'onsite']++; }
+  el.hidden = false;
+  el.innerHTML = ['all', 'remote', 'onsite'].map((w) => `<button type="button" class="cat${quick.where === w ? ' on' : ''}" data-where="${w}" aria-pressed="${quick.where === w}"${quick.running ? ' disabled' : ''} title="${w === 'all' ? 'Every job shown' : w === 'remote' ? 'Jobs the board marks remote' : 'Jobs with a city or office'}">${WHERE_LABEL[w]}<b>${n[w]}</b></button>`).join('')
+    + `<span class="muted" style="font-size:12px;align-self:center;">jobs with an email${quick.running ? ' · switch after sending' : ''}</span>`;
+}
+$('#qWhere').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-where]');
+  if (!b || quick.running || !Object.hasOwn(WHERE_LABEL, b.dataset.where) || b.dataset.where === quick.where) return;
+  quick.where = b.dataset.where; store.set(QUICK_WHERE, quick.where);
+  if (quick.find) quick.find.stop = true;
+  quickBuild(); renderQuick();
+});
+// The banner while emails go out: how far it is, and not to refresh or close the window.
+function quickProgress(done, total) {
+  const el = $('#qSending');
+  if (!el) return;
+  if (done == null) { el.hidden = true; document.title = document.title.replace(/^Sending \d+\/\d+ · /, ''); return; }
+  el.hidden = false;
+  el.innerHTML = `<b>✉ Sending ${done} of ${total}</b><span class="qa-bar"><span style="width:${Math.round(100 * done / Math.max(1, total))}%"></span></span><span>keep this window open — don’t refresh or close it until it says done${sendMode() === 'gmail' ? ' (from your Gmail)' : ''}</span>`;
+  document.title = `Sending ${done}/${total} · ` + document.title.replace(/^Sending \d+\/\d+ · /, '');
+}
 // Emails found on companies' own websites (/api/contacts), kept in this browser: a company with
 // an email for 30 days, one without for 3, so Find emails doesn't ask about it again each time.
 const FOUND_KEY = 'jc_found_emails_v2';
@@ -3110,17 +3153,35 @@ function sentLoad() {
     l = applications.flatMap((a) => (a.emails || []).map((m) => ({ to: String(m.to || '').toLowerCase(), co: companyKey(a.company), company: a.company, role: a.role, rk: roleKey(a.role), link: a.link || '', date: m.date || a.date, at: Date.parse(m.date || a.date) || 0, via: m.via || '' })));
     store.set(SENT_KEY, l);
   }
-  for (const x of l) if (x.company) x.co = companyKey(x.company); // keys from older versions
+  for (const x of l) {
+    if (x.company) x.co = companyKey(x.company); // keys from older versions
+    // Written just before an email went; the page was closed or refreshed before the answer came.
+    // It most likely went, so it stays counted as sent — never sent twice, at worst skipped once.
+    if (x.via === 'sending' && Date.now() - (x.at || 0) > 120e3) x.via = 'sent (the page was refreshed while sending)';
+  }
   return (sentLog = l);
 }
 const sentEntry = (to, { company, role, link }, via) => ({ to: String(to || '').toLowerCase(), co: companyKey(company), company: String(company || '').slice(0, 120), role: String(role || '').slice(0, 160), rk: roleKey(role), link: link || '', date: today(), at: Date.now(), via: String(via || '').slice(0, 60), from: String(sendFrom() || '').slice(0, 120) });
 function sentAdd(e) {
   sentLog = null; sentLoad(); // read fresh: another tab may have added to it
-  if (!e.to || sentLog.some((x) => x.to === e.to && x.co === e.co && x.rk === e.rk && x.date === e.date)) return;
+  const same = sentLog.find((x) => x.to === e.to && x.co === e.co && x.rk === e.rk && x.date === e.date);
+  if (!e.to) return null;
+  if (same) { // the entry written before sending: now it is sent for real
+    if (same.via === 'sending' && e.via !== 'sending') { same.via = e.via; same.at = Date.now(); store.set(SENT_KEY, sentLog); syncPush([same]); }
+    return same;
+  }
   sentLog.push(e);
   if (sentLog.length > SENT_MAX) sentLog = sentLog.slice(-SENT_MAX);
   store.set(SENT_KEY, sentLog);
-  syncPush([e]);
+  if (e.via !== 'sending') syncPush([e]);
+  return e;
+}
+// Only for an email that definitely did not go (the server or Gmail said no).
+function sentRemove(e) {
+  sentLog = null; sentLoad();
+  const n = sentLog.length;
+  sentLog = sentLog.filter((x) => !(x.to === e.to && x.co === e.co && x.rk === e.rk && x.date === e.date && x.via === 'sending'));
+  if (sentLog.length !== n) store.set(SENT_KEY, sentLog);
 }
 const niceDate = (d) => { const t = Date.parse(String(d || '').slice(0, 10) + 'T00:00:00'); return Number.isFinite(t) ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : String(d || ''); };
 // Why this job must not be emailed (again) — '' when it may be. Checks the address, the job
@@ -3212,9 +3273,10 @@ async function syncPull(timeoutMs = 8000) {
   } catch { return false; }
 }
 // Entries not yet copied to the site (new, or made before the sync existed).
-async function syncPushAll() { const todo = sentLoad().filter((e) => !e.s); if (todo.length) await syncPush(todo); }
+async function syncPushAll() { const todo = sentLoad().filter((e) => !e.s && e.via !== 'sending'); if (todo.length) await syncPush(todo); }
 async function syncPush(entries) {
-  if (sync.pushing || !navigator.onLine || !(await syncUser())) return;
+  if (sync.pushing) { sync.again = true; return; } // picked up when the running push ends
+  if (!navigator.onLine || !(await syncUser())) return;
   sync.pushing = true;
   try {
     for (let i = 0; i < entries.length; i += 80) {
@@ -3228,10 +3290,26 @@ async function syncPush(entries) {
     }
   } catch { /* offline or the sync is down: tried again on the next pull */ }
   finally { sync.pushing = false; }
+  if (sync.again) { sync.again = false; syncPushAll(); }
 }
 window.addEventListener('online', () => { syncPull(); });
 // Only one tab sends at a time.
 const QUICK_LOCK = 'jc_quick_lock';
+// The last Quick apply run (how far it got), so a run cut off by a refresh can be picked up.
+const QUICK_RUN = 'jc_quick_run';
+// A refresh or closed tab while sending: the browser asks first, and the run stops at once so no
+// entry is written for an email that never went.
+window.addEventListener('beforeunload', (e) => { if (quick.running) { e.preventDefault(); e.returnValue = 'Quick apply is still sending emails. Leave anyway?'; } });
+window.addEventListener('pagehide', () => { if (quick.running) quick.unloading = true; });
+function quickResumeNote() {
+  const r = store.get(QUICK_RUN, null);
+  if (!r || r.done || Date.now() - (r.at || 0) > 36e5) return;
+  store.set(QUICK_RUN, { ...r, done: true });
+  store.set(QUICK_LOCK, 0); // that run died with the page; the lock must not block the next Send
+  quick.resume = r;
+  toast(`Quick apply was cut off by a refresh after ${r.sent} of ${r.total} emails. The ones sent are remembered and left out — open Quick apply and press Send to go on with the rest.`, 'Open Quick apply', () => { if (live.loaded) openQuick(); else toast('Jobs are still loading — try again in a moment.'); });
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('#toast').hidden = true; }, 20000);
+}
 const quickLockedElsewhere = () => { const at = store.get(QUICK_LOCK, 0); return !quick.running && at && Date.now() - at < 20000; };
 const jobHave = (job) => analyseJd(`${(job.skills || []).join(' ')} ${job.summary || ''} ${(job.tags || []).join(' ')}`).have;
 function jobMail(job) {
@@ -3265,7 +3343,7 @@ function openQuick(list) {
   if (!$('#quickDlg').open) $('#quickDlg').showModal();
 }
 function quickBuild() {
-  const shown = quick.src || filteredJobs();
+  const shown = (quick.src || filteredJobs()).filter(byWhere);
   quick.mail = []; quick.site = []; quick.left = []; quick.skipped = 0; quick.siteShown = 30; quick.ids = new Set();
   if (!quick.find?.running) quick.find = null;
   sentLog = null; // read fresh
@@ -3325,7 +3403,7 @@ function quickAddNew() {
   if (quick.from !== 'live' || !live.loaded) return 0;
   const ctx = quickCtx();
   let n = 0;
-  for (const j of filteredJobs()) if (quickPlace(j, ctx) === 'mail') n++;
+  for (const j of filteredJobs()) if (byWhere(j) && quickPlace(j, ctx) === 'mail') n++;
   return n;
 }
 function renderQuickWatch() {
@@ -3337,7 +3415,7 @@ function renderQuickWatch() {
   const secs = Math.max(0, Math.ceil((w.nextAt - Date.now()) / 1000));
   el.innerHTML = `<span class="qa-dot"></span><span>Watching the job boards: new jobs with an email join this list by themselves · next check in ${secs}s${w.lastAt ? ` · ${w.added} added since you opened this` : ''}${w.error ? ' · <span class="error">last check failed, trying again</span>' : ''}</span>`;
 }
-$('#quickDlg').addEventListener('close', quickWatchStop);
+$('#quickDlg').addEventListener('close', () => { quickWatchStop(); quickProgress(null); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && quick.watch && $('#quickDlg').open) quickWatchTick(); });
 
 function quickMailHead() {
@@ -3381,7 +3459,8 @@ function siteRow(s, i) {
 }
 function renderQuick() {
   const n = quick.mail.length + quick.site.length;
-  $('#qSub').textContent = `${n} job${n === 1 ? '' : 's'} from ${quick.from === 'paste' ? 'the posts you pasted' : 'the list shown'}${quick.skipped ? ` · ${quick.skipped} left out so nothing is applied to twice` : ''}`;
+  renderQuickWhere();
+  $('#qSub').textContent = `${quick.resume ? `Last run was cut off by a refresh after ${quick.resume.sent} of ${quick.resume.total} emails — those are left out below; press Send to go on. · ` : ''}${n} ${quick.where === 'all' ? '' : WHERE_LABEL[quick.where].toLowerCase() + ' '}job${n === 1 ? '' : 's'} from ${quick.from === 'paste' ? 'the posts you pasted' : 'the list shown'}${quick.skipped ? ` · ${quick.skipped} left out so nothing is applied to twice` : ''}`;
   const leftSec = quick.left.length ? `<details class="qa-sec"><summary class="muted" style="cursor:pointer;font-size:12.5px;">${quick.left.length} left out — already applied, emailed, or the same company within ${SAME_CO_DAYS} days</summary><ul class="qa-list">${quick.left.slice(0, 80).map((l) => `<li class="qa-row off"><span class="qa-t" title="${esc(l.job.title)}">${esc(l.job.title)}</span><span class="qa-st">left out</span><span class="qa-sub">${esc(l.job.company)}${l.to ? ` · ${esc(l.to)}` : ''} — ${esc(l.why)}</span></li>`).join('')}${quick.left.length > 80 ? `<li class="qa-row off"><span class="qa-sub">…and ${quick.left.length - 80} more</span></li>` : ''}</ul></details>` : '';
   const who = `<div class="dlg-row" style="justify-content:space-between;font-size:12.5px;">
     <span>Applying as <b>${esc(prof.name)}</b> · ${esc(prof.email)}${prof.phone ? ` · ${esc(prof.phone)}` : ''} · ${cv ? `CV: <b>${esc(cv.name)}</b>` : '<span class="error">no CV yet</span>'}</span>
@@ -3609,22 +3688,33 @@ async function sendQuickMail() {
   }
   await syncPull(4000); // what your other devices sent in the meantime
   let sent = 0, failed = 0, dup = 0;
+  quick.resume = null;
+  renderQuickWhere(); quickProgress(0, queue.length);
   store.set(QUICK_LOCK, Date.now());
   for (let k = 0; k < queue.length; k++) {
-    if (quick.stop || !$('#quickDlg').open) break;
+    if (quick.stop || quick.unloading || !$('#quickDlg').open) break;
     const [m, i] = queue[k];
     store.set(QUICK_LOCK, Date.now());
     // Checked again now, reading the sent log fresh: another tab or device may have sent it since.
     const why = dupReason(m.job, m.to, null, null, { fresh: true, tracker: false });
     if (why) { m.state = 'skipped'; m.error = why; dup++; quickRow('m', i); continue; }
-    m.state = 'sending'; m.error = ''; quickRow('m', i);
+    m.state = 'sending'; m.error = ''; quickRow('m', i); quickProgress(k + 1, queue.length);
     const msg = jobMail(m.job);
+    // Written to the sent log BEFORE it goes: a refresh or a closed tab in the next second can't
+    // make it go again. Taken back out only when the server or Gmail said it did not go.
+    const entry = { company: m.job.company || 'Unknown company', role: m.job.title || 'the role', link: safeUrl(m.job.url) };
+    const pending = sentAdd(sentEntry(m.to, entry, 'sending'));
+    store.set(QUICK_RUN, { at: Date.now(), sent, total: queue.length, done: false });
     try {
       const via = await sendOne({ to: m.to, subject: msg.subject, text: msg.text, withCv: !!cv }, token);
       m.state = 'sent'; sent++;
-      logEmailed({ company: m.job.company || 'Unknown company', role: m.job.title, link: safeUrl(m.job.url), skills: m.job.skills || [], source: quickSource(m) }, m.to, via);
+      store.set(QUICK_RUN, { at: Date.now(), sent, total: queue.length, done: false });
+      logEmailed({ ...entry, skills: m.job.skills || [], source: quickSource(m) }, m.to, via);
     } catch (err) {
-      if (err.dup) { m.state = 'skipped'; m.error = err.message; dup++; quickRow('m', i); continue; }
+      if (quick.unloading) return; // the page is being refreshed or closed: the entry stays as sent, the run record as unfinished
+      if (err.dup) { if (pending) sentRemove(pending); m.state = 'skipped'; m.error = err.message; dup++; quickRow('m', i); continue; }
+      if (err.notSent && pending) sentRemove(pending);
+      else if (pending) { pending.via = 'sent? (no answer — counted as sent so it is never sent twice)'; store.set(SENT_KEY, sentLoad()); }
       m.state = 'failed'; m.error = err.message; failed++;
       // Signed out, daily limit, not set up or offline: the next ones would fail the same way.
       if (err.stop) quick.stop = true;
@@ -3632,8 +3722,10 @@ async function sendQuickMail() {
     quickRow('m', i);
     if (k < queue.length - 1) await quickPause(SEND_GAP_MS);
   }
+  store.set(QUICK_RUN, { at: Date.now(), sent, total: queue.length, done: true });
   store.set(QUICK_LOCK, 0);
   quick.running = false; quick.stop = false;
+  quickProgress(null); renderQuickWhere();
   quickHead();
   renderLive();
   const more = quick.mail.filter((m) => m.state === 'ready').length;
@@ -4255,6 +4347,7 @@ route();
 if (!live.loaded && !live.loading) loadLive();
 loadSharedEmails();
 syncPull();
+setTimeout(quickResumeNote, 1200);
 </script>
 </body>
 </html>
