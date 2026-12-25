@@ -468,6 +468,8 @@ details[open] > .profile-sum::after{content:'Close ▴';}
 .qa-sending b{white-space:nowrap;}
 .qa-sending .qa-bar{flex:1;min-width:120px;height:6px;border-radius:3px;background:var(--border);overflow:hidden;}
 .qa-sending .qa-bar>span{display:block;height:100%;background:var(--accent);transition:width .3s;}
+.qa-actbar{position:sticky;bottom:0;z-index:1;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 20px calc(10px + env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--border);box-shadow:0 -10px 24px rgba(0,0,0,.35);}
+.qa-actbar .muted{font-size:12.5px;flex:1;min-width:160px;}
 .qa-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 0 var(--accent);animation:qaPulse 2s infinite;flex:none;}
 @keyframes qaPulse{0%{box-shadow:0 0 0 0 rgba(62,232,201,.5)}70%{box-shadow:0 0 0 8px rgba(62,232,201,0)}100%{box-shadow:0 0 0 0 rgba(62,232,201,0)}}
 @media (prefers-reduced-motion:reduce){.qa-dot{animation:none;}}
@@ -968,6 +970,7 @@ kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--border);border
     <button class="icon-btn" type="button" data-close aria-label="Close">✕</button>
   </div>
   <div class="dlg-body" id="qBody"></div>
+  <div class="qa-actbar" id="qAct" hidden></div>
 </dialog>
 
 <dialog id="pasteDlg" aria-labelledby="psTitle">
@@ -3301,6 +3304,7 @@ const QUICK_RUN = 'jc_quick_run';
 // entry is written for an email that never went.
 window.addEventListener('beforeunload', (e) => { if (quick.running) { e.preventDefault(); e.returnValue = 'Quick apply is still sending emails. Leave anyway?'; } });
 window.addEventListener('pagehide', () => { if (quick.running) quick.unloading = true; });
+window.addEventListener('pageshow', (e) => { if (e.persisted) quick.unloading = false; });
 function quickResumeNote() {
   const r = store.get(QUICK_RUN, null);
   if (!r || r.done || Date.now() - (r.at || 0) > 36e5) return;
@@ -3420,21 +3424,14 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && qu
 
 function quickMailHead() {
   const left = mailsLeftToday();
-  const ready = quick.mail.filter((m) => m.state === 'ready').length;
-  const n = Math.min(ready, left);
   if (sendMode() === 'manual') {
     const why = mailCfg.configured ? 'One-click sending is set up, but this device needs your Job Center key once' : 'One-click sending is off';
     return `<p>${why}, so for now each one opens in Gmail with the address, subject and message filled in${cv ? ' (attach the CV there: Download CV, then drag it in)' : ''}. ${mailCfg.configured ? '' : 'Turn on sending once (free, about 5 minutes) and all of them go with one click, CV attached.'}</p>
       <div class="dlg-row"><button class="btn small" type="button" data-q="setup">${mailCfg.configured ? 'Enter the key' : 'Turn on one-click sending'}</button>${cv ? '<button class="btn small" type="button" data-q="cvdl">Download CV</button>' : ''}</div>`;
   }
-  const btn = quick.running
-    ? `<button class="btn small" type="button" data-q="stop"${quick.stop ? ' disabled' : ''}>${quick.stop ? 'Stopping…' : 'Stop'}</button><span class="muted" style="font-size:12px;">Sending — keep this window open.</span>`
-    : n ? `<button class="btn primary" type="button" data-q="send">Send ${n} email${n === 1 ? '' : 's'}${cv ? ' with your CV' : ''}</button>`
-      : `<span class="muted" style="font-size:12.5px;">${ready ? `Today’s ${QUICK_DAILY} are used up — open Quick apply tomorrow for the other ${ready}.` : quick.mail.some((m) => m.state === 'sent') ? 'All sent.' : 'Nothing left to send.'}</span>`;
   return `<p>One click sends each one its own email — role, company and matching skills filled in${cv ? ', CV attached' : ''} — one every ${Math.round(SEND_GAP_MS / 1000)} seconds, from ${esc(sendFrom())}${sendMode() === 'gmail' && !gmail.email ? ' (the first time, Google asks you to allow it)' : ''}. Up to ${QUICK_DAILY} a day keeps your Gmail clear of spam flags${left < QUICK_DAILY ? ` (${left} left today)` : ''}.</p>
     ${sendMode() === 'gmail' && !gmail.email ? googleStepsHtml() : ''}
-    ${cv ? '' : '<p class="qa-warn">No CV yet — upload it first so it goes with every email.</p>'}
-    <div class="dlg-row">${btn}</div>`;
+    ${cv ? '' : '<p class="qa-warn">No CV yet — upload it first so it goes with every email.</p>'}`;
 }
 const STATE_TXT = { ready: '', sending: 'sending…', sent: 'sent ✓', failed: '✕ failed', applied: 'applied ✓', skipped: 'skipped' };
 function mailRow(m, i) {
@@ -3467,7 +3464,7 @@ function renderQuick() {
     <span class="dlg-row"><button class="btn small" type="button" data-q="details">Edit details</button><button class="btn small" type="button" data-q="cv">${cv ? 'Change CV' : 'Upload CV'}</button></span></div>`;
   if (!n) {
     $('#qBody').innerHTML = `${who}<p id="qWatch" class="muted qa-watch" hidden></p><div class="empty panel"><p>Nothing left to apply to in this list${quick.skipped ? ': every job shown was already applied to or emailed' : ''}. ${quick.from === 'paste' ? 'Paste newer posts to find more.' : 'Change the field or filters to see other jobs.'}</p></div>${leftSec}`;
-    renderQuickWatch();
+    renderQuickWatch(); renderQuickAct();
     return;
   }
   const first = quick.mail.find((m) => m.state === 'ready') || quick.mail[0];
@@ -3487,15 +3484,39 @@ function renderQuick() {
     <div class="dlg-row"><button class="btn small" type="button" data-q="copyme">Copy my details</button></div>
     <ul class="qa-list">${quick.site.slice(0, quick.siteShown).map(siteRow).join('')}</ul>
     ${quick.site.length > quick.siteShown ? `<button class="btn small" type="button" data-q="more">Show more (${quick.site.length - quick.siteShown} left)</button>` : ''}</section>` : '';
-  const safe = `<p class="muted" style="font-size:12px;margin:4px 0 2px;">Nothing is ever sent twice: each job, address and company is checked against everything this browser sent${sync.user ? ' and what you sent from your other devices (same email in Profile)' : ''}, and one application per company every ${SAME_CO_DAYS} days.</p>`;
+  const safe = `<p class="muted" style="font-size:12px;margin:2px 0;">🛡 Never sent twice: checked against everything you sent${sync.user ? ' (all your devices)' : ''} · one application per company every ${SAME_CO_DAYS} days.</p>`;
   $('#qBody').innerHTML = who + safe + '<p id="qWatch" class="muted qa-watch" hidden></p>' + mailSec + siteSec + leftSec;
-  renderQuickWatch();
+  renderQuickWatch(); renderQuickAct();
 }
 function quickRow(kind, i) {
   const el = $(`#qBody [data-row="${kind}${i}"]`);
   if (el) el.outerHTML = kind === 'm' ? mailRow(quick.mail[i], i) : siteRow(quick.site[i], i);
 }
-const quickHead = () => { const h = $('#qMailHead'); if (h) h.innerHTML = quickMailHead(); };
+const quickHead = () => { const h = $('#qMailHead'); if (h) h.innerHTML = quickMailHead(); renderQuickAct(); };
+// The Send button sits in a bar stuck to the bottom of the window, so it is in view however long
+// the explanations and the list above it are (on a phone it used to end up below the screen).
+function renderQuickAct() {
+  const el = $('#qAct');
+  if (!el) return;
+  if (!quick.mail.length && !quick.running) { el.hidden = true; el.innerHTML = ''; return; }
+  el.hidden = false;
+  if (sendMode() === 'manual') {
+    el.innerHTML = `<button class="btn primary" type="button" data-q="setup">${mailCfg.configured ? 'Enter your key to send' : 'Turn on one-click sending'}</button><span class="muted">or press “Open in Gmail” on each job above</span>`;
+    return;
+  }
+  const ready = quick.mail.filter((m) => m.state === 'ready').length, n = Math.min(ready, mailsLeftToday());
+  el.innerHTML = quick.running
+    ? `<button class="btn" type="button" data-q="stop"${quick.stop ? ' disabled' : ''}>${quick.stop ? 'Stopping…' : 'Stop sending'}</button><span class="muted">Sending — keep this window open.</span>`
+    : n ? `<button class="btn primary" type="button" data-q="send">✉ Send ${n} email${n === 1 ? '' : 's'}${cv ? ' with your CV' : ''}</button><span class="muted">${n < ready ? `the other ${ready - n} tomorrow (up to ${QUICK_DAILY} a day keeps your Gmail out of spam)` : `from ${esc(sendFrom())}`}</span>`
+      : `<span class="muted">${ready ? `Today’s ${QUICK_DAILY} emails are sent — the other ${ready} can go tomorrow (the daily limit keeps your Gmail out of spam).` : quick.mail.some((m) => m.state === 'sent') ? 'All sent ✓' : 'Nothing left to send.'}</span>`;
+}
+$('#qAct').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-q]');
+  if (!b) return;
+  if (b.dataset.q === 'send') sendQuickMail();
+  else if (b.dataset.q === 'stop') { quick.stop = true; quickHead(); }
+  else if (b.dataset.q === 'setup') goToMessages('#mailSetup');
+});
 // Waits between emails, but stops at once on Stop or when the window is closed.
 async function quickPause(ms) {
   const end = Date.now() + ms;
@@ -3681,10 +3702,10 @@ async function sendQuickMail() {
   if (!queue.length) return;
   // Google's window (first time, or after an hour) opens from this click, before anything waits.
   const tokenP = sendMode() === 'gmail' ? gmailToken() : null;
-  quick.running = true; quick.stop = false; quickHead();
+  quick.running = true; quick.stop = false; quick.unloading = false; quickHead(); quickProgress(0, queue.length);
   let token = null;
   try { token = tokenP ? await tokenP : null; } catch (err) {
-    quick.running = false; quickHead(); toast(err.message); return;
+    quick.running = false; quickProgress(null); quickHead(); toast(err.message); return;
   }
   await syncPull(4000); // what your other devices sent in the meantime
   let sent = 0, failed = 0, dup = 0;
@@ -3711,7 +3732,9 @@ async function sendQuickMail() {
       store.set(QUICK_RUN, { at: Date.now(), sent, total: queue.length, done: false });
       logEmailed({ ...entry, skills: m.job.skills || [], source: quickSource(m) }, m.to, via);
     } catch (err) {
-      if (quick.unloading) return; // the page is being refreshed or closed: the entry stays as sent, the run record as unfinished
+      if (quick.unloading) { // the page is being refreshed or closed: the entry stays counted as sent
+        m.state = 'failed'; m.error = 'the page was closing while this one was sending — counted as sent, so it is never sent twice'; quickRow('m', i); break;
+      }
       if (err.dup) { if (pending) sentRemove(pending); m.state = 'skipped'; m.error = err.message; dup++; quickRow('m', i); continue; }
       if (err.notSent && pending) sentRemove(pending);
       else if (pending) { pending.via = 'sent? (no answer — counted as sent so it is never sent twice)'; store.set(SENT_KEY, sentLoad()); }
@@ -3722,7 +3745,7 @@ async function sendQuickMail() {
     quickRow('m', i);
     if (k < queue.length - 1) await quickPause(SEND_GAP_MS);
   }
-  store.set(QUICK_RUN, { at: Date.now(), sent, total: queue.length, done: true });
+  store.set(QUICK_RUN, { at: Date.now(), sent, total: queue.length, done: !quick.unloading });
   store.set(QUICK_LOCK, 0);
   quick.running = false; quick.stop = false;
   quickProgress(null); renderQuickWhere();
