@@ -508,6 +508,7 @@ kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--border);border
 .qa-row.bad .qa-st, .qa-row.bad .qa-sub{color:var(--red);white-space:normal;}
 .qa-row.off{opacity:.5;}
 .qa-row .qa-acts{grid-column:1/3;display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;}
+.qa-row .qa-x{font-family:var(--sans);font-size:11.5px;padding:3px 9px;}
 @media (max-width:560px){ .profile-form .form-row.two{grid-template-columns:1fr;} }
 
 /* ---------- toast ---------- */
@@ -3126,7 +3127,7 @@ async function loadSharedEmails() {
 }
 function foundFor(job) {
   const k = companyKey(job.company), f = foundEmails[k];
-  if (f && Date.now() - f.at < (f.emails?.length ? 30 : 3) * 864e5) return f;
+  if (f && Date.now() - f.at < (f.emails?.length || f.reason === 'removed by you' ? 30 : 3) * 864e5) return f;
   const sh = sharedEmails[k];
   if (sh?.emails?.length) return { emails: sh.emails.slice(0, 3), domain: sh.domain || null, kind: sh.kind || null, at: sh.at || 0, shared: true };
   if (sh && Date.now() - (sh.at || 0) < 3 * 864e5) return { emails: [], domain: sh.domain || null, kind: null, reason: sh.reason || '', at: sh.at, shared: true };
@@ -3440,10 +3441,10 @@ function mailRow(m, i) {
   const from = m.found ? ` · <span class="qa-found">from ${esc(m.found.domain)}${m.found.kind === 'general' ? ' (general inbox)' : ''}</span>` : '';
   const drop = m.state === 'ready' && !quick.running ? `<button class="btn small" type="button" data-q="drop" data-i="${i}" title="Don’t email this one">Remove</button>` : '';
   return `<li class="qa-row${m.state === 'sent' ? ' ok' : m.state === 'failed' ? ' bad' : m.state === 'skipped' ? ' off' : ''}" data-row="m${i}">
-    <span class="qa-t" title="${esc(j.title)}">${m.fresh ? '<span class="qa-new">new</span> ' : ''}${esc(j.title)}</span><span class="qa-st">${STATE_TXT[m.state]}</span>
+    <span class="qa-t" title="${esc(j.title)}">${m.fresh ? '<span class="qa-new">new</span> ' : ''}${esc(j.title)}</span><span class="qa-st">${!manual && drop ? `<button class="btn small qa-x" type="button" data-q="drop" data-i="${i}" title="Don’t email this one" aria-label="Don’t email ${esc(j.title)} at ${esc(j.company)}">Remove</button>` : m.state === 'skipped' && m.removed && !quick.running ? `<button class="btn small qa-x" type="button" data-q="undrop" data-i="${i}" title="Put it back in the list" aria-label="Put ${esc(j.title)} at ${esc(j.company)} back in the list">Undo</button>` : STATE_TXT[m.state]}</span>
     <span class="qa-sub">${esc(j.company)} · ${esc(m.to)}${from}${m.error ? ` — ${esc(m.error)}` : ''}</span>
     ${manual ? `<div class="qa-acts"><button class="btn small primary" type="button" data-q="gmail" data-i="${i}">Open in Gmail ↗</button><button class="btn small" type="button" data-q="sentok" data-i="${i}">Sent ✓</button>${safeUrl(j.url) ? `<a class="btn small" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">Job post ↗</a>` : ''}${drop}</div>`
-      : m.found && drop ? `<div class="qa-acts">${safeUrl(j.url) ? `<a class="btn small" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">Job post ↗</a>` : ''}<a class="btn small" href="https://${esc(m.found.domain)}" target="_blank" rel="noopener">${esc(m.found.domain)} ↗</a>${drop}</div>` : ''}
+      : m.found && drop ? `<div class="qa-acts">${safeUrl(j.url) ? `<a class="btn small" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">Job post ↗</a>` : ''}<a class="btn small" href="https://${esc(m.found.domain)}" target="_blank" rel="noopener">${esc(m.found.domain)} ↗</a></div>` : ''}
   </li>`;
 }
 function siteRow(s, i) {
@@ -3802,10 +3803,22 @@ $('#qBody').addEventListener('click', async (e) => {
     m.state = 'sent'; quickRow('m', i); renderLive();
   } else if (act === 'drop') {
     const m = quick.mail[i];
-    m.state = 'skipped'; quickRow('m', i); quickHead();
-    // A found address you removed isn't offered again.
+    if (!m || m.state !== 'ready' || quick.running) return;
+    m.state = 'skipped'; m.removed = true; quickRow('m', i); quickHead();
+    // A found address you removed isn't offered again (for 30 days), also one from the shared list.
     const k = companyKey(m.job.company), f = foundEmails[k];
-    if (m.found && f) { foundEmails[k] = { ...f, emails: f.emails.filter((e) => e !== m.to), reason: 'removed by you' }; store.set(FOUND_KEY, foundEmails); }
+    if (m.found) {
+      const base = f || { emails: (sharedEmails[k]?.emails || []).slice(0, 3), domain: m.found.domain || null, kind: m.found.kind || null };
+      foundEmails[k] = { ...base, emails: (base.emails || []).filter((e) => e !== m.to), reason: 'removed by you', at: Date.now() };
+      store.set(FOUND_KEY, foundEmails);
+    }
+  }
+  else if (act === 'undrop') {
+    const m = quick.mail[i];
+    if (!m || m.state !== 'skipped' || !m.removed || quick.running) return;
+    m.state = 'ready'; m.removed = false; quickRow('m', i); quickHead();
+    const k = companyKey(m.job.company), f = foundEmails[k];
+    if (m.found && f && !(f.emails || []).includes(m.to)) { foundEmails[k] = { ...f, emails: [m.to, ...(f.emails || [])].slice(0, 3), reason: '' }; store.set(FOUND_KEY, foundEmails); }
   }
   else if (act === 'find') findCompanyEmails();
   else if (act === 'findstop') { if (quick.find) quick.find.stop = true; findRefresh(); }
@@ -3817,7 +3830,9 @@ $('#qBody').addEventListener('click', async (e) => {
 // an email) and paste them. The text is read in this browser only and isn't saved: each post's
 // email, role, company, city and age are picked out, and the posts go to Quick apply.
 const pasted = { jobs: [], noEmail: 0, dupes: 0, linkedin: false };
-const FREE_MAIL = /@(?:gmail|googlemail|yahoo|ymail|rocketmail|hotmail|outlook|live|msn|icloud|me|aol|proton(?:mail)?|pm|gmx|mail|yandex|zoho)\.[a-z.]+$/i;
+// Free mail providers' own domains (gmail.com, yahoo.co.uk, hotmail.com.au, mail.ru, gmx.de …) — not a
+// company's own mail server such as mail.acme.co.uk or live.acme.com.
+const FREE_MAIL = /@(?:gmail|googlemail|yahoo|ymail|rocketmail|hotmail|outlook|live|msn|icloud|me|aol|proton(?:mail)?|pm|gmx|mail|yandex|zoho)\.(?:com|net|org|co|de|fr|it|es|nl|be|at|ch|ru|ua|in|pk|ca|me|io|jp|cn|br|mx|ar|tr|ae|sa|eg|ng|ke|za|ie|pt|pl|se|no|dk|fi|cz|gr|ro|hu|il|nz|au|uk|us|sg|my|id|ph|th|vn|kr|tw|hk|lk|bd)(?:\.(?:uk|au|pk|in|za|jp|br|mx|ar|nz|tr|ae|sa|eg|ng|ke|id|my|sg|th|ph|hk|tw|kr|vn|bd|lk))?$/i;
 // Lines LinkedIn's page adds around a post (buttons, counts, labels, hashtags): not what was written.
 const LI_NOISE = /^(?:feed post(?: number \d+)?|like|comment|repost|send|share|follow|following|connect|message|\+\s*follow|…?\s*(?:see )?more|see (?:more|less|translation)|show translation|translated|edited|promoted|verified|premium|view my (?:portfolio|services|newsletter|website)|book an appointment|visible to anyone on or off linkedin|activate to view larger image.*|no alternative text description for this image|your document has finished loading|.*\b(?:reacted to|commented on|reposted|likes?|loves?|celebrates|supports|finds this (?:insightful|funny|interesting))\s+this|[\d,.]+\s*k?\s*(?:comments?|reposts?|reactions?|likes?|followers?|impressions?)?|•?\s*(?:1st|2nd|3rd\+?|you)|(?:hashtag\s*)?#[\w-]+(?:[\s,]+(?:hashtag\s*)?#[\w-]+)*)$/i;
 // "5h •", "2d • Edited •", "3 hours ago": where the poster's name and headline end.
@@ -3869,10 +3884,16 @@ function bestRole(roles) {
   for (const r of roles) { const n = (lc(r).match(/[a-z+#.]{2,}/g) || []).filter((w) => mine.has(w)).length; if (n > top) { top = n; best = r; } }
   return best;
 }
+// The company part of an address's domain: hr@mail.acme.com.pk → acme, jobs@acme.de → acme,
+// careers@acme.careers → acme. The last part is always the ending (.com, .de, .careers …), and a
+// second-level ending under a country (.co.uk, .com.pk, .org.au) goes too.
+const SECOND_LEVEL = /^(?:com|net|org|co|ac|gov|edu|ltd|plc|or|ne|go|gob|nic|mil|biz|info|gen|firm|ind|nom|sch)$/i;
 const domainName = (email) => {
   if (!email || FREE_MAIL.test(email)) return '';
-  const parts = email.split('@')[1].split('.');
-  while (parts.length > 1 && /^(?:com|net|org|co|io|ai|pk|uk|us|ae|sa|qa|in|biz|info|tech|app|dev|edu|gov|tv|me|xyz|online|site|store|agency|digital|solutions|test)$/i.test(parts.at(-1))) parts.pop();
+  const parts = String(email).toLowerCase().split('@')[1].split('.').filter(Boolean);
+  if (parts.length < 2) return parts[0] || '';
+  parts.pop();
+  if (parts.length > 1 && SECOND_LEVEL.test(parts.at(-1))) parts.pop();
   return parts.at(-1) || '';
 };
 function companyFrom(text, email) {
